@@ -1,0 +1,357 @@
+import { useState } from 'react';
+import { AlertTriangle, CheckCircle2, LogOut } from 'lucide-react';
+import {
+  acceptNextOrderRpc,
+  confirmOrderChangeRpc,
+  setCookShiftRpc,
+  updateOrderStatusRpc,
+} from '../lib/api';
+import { formatFolio, formatTime, serviceLabel } from '../lib/format';
+import { playAlert } from '../lib/sound';
+import { IngredientsModal } from './IngredientsModal';
+import type { CatalogBundle, KitchenOrder, StaffSession } from '../types/domain';
+
+interface CocinaViewProps {
+  session: StaffSession;
+  catalog: CatalogBundle | null;
+  kitchenOrders: KitchenOrder[];
+  activeCooks: number;
+  onShiftChanged: (onShift: boolean) => void;
+  onRefresh: () => Promise<void>;
+  onLogout: () => void;
+}
+
+export function CocinaView({
+  session,
+  catalog,
+  kitchenOrders,
+  activeCooks,
+  onShiftChanged,
+  onRefresh,
+  onLogout,
+}: CocinaViewProps) {
+  const [busy, setBusy] = useState(false);
+  const [showIngredients, setShowIngredients] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const myActiveOrder = kitchenOrders.find(
+    (o) => o.prep_status === 'en_preparacion' && o.assigned_cook_id === session.user.id,
+  );
+  const queuedOrders = kitchenOrders.filter((o) => o.prep_status === 'en_cola');
+  const nextInQueue = queuedOrders[0] || null;
+  const remainingQueue = myActiveOrder ? queuedOrders : queuedOrders.slice(1);
+  const otherCookActive = kitchenOrders.filter(
+    (o) => o.prep_status === 'en_preparacion' && o.assigned_cook_id !== session.user.id,
+  );
+
+  // En mockup 3: si el cocinero ya tiene 1 en preparación la muestra grande; si está libre muestra la siguiente FIFO
+  const primaryOrder: KitchenOrder | null = myActiveOrder || nextInQueue;
+
+  async function handleToggleShift() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await setCookShiftRpc(session.session_token, !session.user.on_shift);
+      onShiftChanged(res.on_shift);
+      await onRefresh();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Error al cambiar turno.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAcceptNext() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await acceptNextOrderRpc(session.session_token);
+      if (!res.accepted) {
+        setMsg(res.reason || 'No hay pedidos en cola.');
+      } else {
+        playAlert('new_order');
+      }
+      await onRefresh();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'No se pudo aceptar la comanda.');
+      playAlert('warning');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleMarkReady(orderId: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await updateOrderStatusRpc(session.session_token, orderId, 'listo');
+      playAlert('ready');
+      await onRefresh();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'No se pudo marcar lista.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmChange(orderId: string) {
+    setBusy(true);
+    try {
+      await confirmOrderChangeRpc(session.session_token, orderId);
+      await onRefresh();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Error al confirmar cambio.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex-1 flex flex-col bg-shalom-surface min-h-0">
+      {/* Encabezado oscuro (mockup 3) */}
+      <header className="sticky top-0 z-20 shrink-0 bg-shalom-obsidian text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="/logo-shalom.jpg"
+            alt="Shalom"
+            className="w-9 h-9 rounded-lg object-cover ring-1 ring-shalom-cyan/50 shrink-0"
+          />
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate">
+              Cocina · barra fría
+            </h1>
+            <p className="text-[11px] text-shalom-cyan font-medium truncate">
+              {activeCooks === 1 ? '1 cocinero en turno' : `${activeCooks} cocineros en turno`}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleToggleShift()}
+            className={`h-9 px-3 rounded-xl text-xs font-bold border transition ${
+              session.user.on_shift
+                ? 'bg-shalom-lime text-shalom-dark border-shalom-lime'
+                : 'bg-white/10 text-white border-white/20'
+            }`}
+          >
+            {session.user.on_shift ? 'En turno' : 'Fuera'}
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"
+            title="Salir"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 p-3 sm:p-4 lg:p-6 w-full flex flex-col gap-4 pb-28">
+        {msg && (
+          <div className="rounded-2xl bg-red-50 border border-red-300 text-red-800 px-4 py-2.5 text-sm font-bold">
+            {msg}
+          </div>
+        )}
+
+        {!session.user.on_shift && (
+          <div className="rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 text-sm font-semibold">
+            Estás fuera de turno. Activa el botón <span className="font-bold">En turno</span> para aceptar comandas.
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
+          <div className={remainingQueue.length > 0 || otherCookActive.length > 0 ? 'lg:col-span-8' : 'lg:col-span-12 max-w-4xl w-full mx-auto'}>
+
+        {primaryOrder ? (
+          <div className="bg-white rounded-3xl border-2 border-slate-200 shadow-md p-4 sm:p-6 space-y-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-3xl sm:text-4xl font-black text-shalom-obsidian tracking-tight">
+                  {formatFolio(primaryOrder.folio)}
+                </h2>
+                <span
+                  className={`px-3 py-1 rounded-full text-xs font-extrabold uppercase shrink-0 ${
+                    primaryOrder.prep_status === 'en_preparacion'
+                      ? 'bg-shalom-amber text-shalom-obsidian'
+                      : 'bg-sky-100 text-shalom-cyan-dark'
+                  }`}
+                >
+                  {primaryOrder.prep_status === 'en_preparacion' ? 'Preparando' : 'Siguiente'}
+                </span>
+              </div>
+              <p className="text-base sm:text-lg font-extrabold text-shalom-obsidian break-words">
+                {serviceLabel(primaryOrder.service_type, primaryOrder.table_number).toUpperCase()} ·{' '}
+                {primaryOrder.customer_name} · {formatTime(primaryOrder.created_at)}
+              </p>
+            </div>
+
+            {primaryOrder.change_pending && (
+              <div className="rounded-2xl bg-orange-50 border-2 border-shalom-orange p-3.5 space-y-2">
+                <div className="flex items-center gap-2 text-shalom-orange font-extrabold text-sm">
+                  <AlertTriangle className="w-5 h-5" />
+                  <span>CAMBIO SOLICITADO:</span>
+                </div>
+                <p className="text-base font-bold text-slate-900">{primaryOrder.change_summary}</p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleConfirmChange(primaryOrder.id)}
+                  className="h-11 px-4 rounded-xl bg-shalom-orange text-white font-bold text-sm"
+                >
+                  Confirmar cambio leído
+                </button>
+              </div>
+            )}
+
+            {primaryOrder.has_out_of_stock_alert && (
+              <div className="rounded-2xl bg-red-50 border-2 border-red-400 p-3 flex items-center gap-2 text-red-800 font-extrabold text-sm">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <span>ALERTA: Este pedido incluye un ingrediente agotado.</span>
+              </div>
+            )}
+
+            <hr className="border-slate-200" />
+
+            {/* Lista de platillos SIN precios, letra grande y chips amarillos (mockup 3) */}
+            <div className="divide-y divide-slate-200">
+              {primaryOrder.items.map((item) => (
+                <div key={item.id} className="py-3.5 first:pt-0 space-y-2">
+                  <p className="text-xl sm:text-2xl font-black text-shalom-obsidian leading-tight uppercase break-words">
+                    {item.quantity} {item.item_name}
+                    {item.size_name && item.size_name !== 'Único' ? ` · ${item.size_name}` : ''}
+                  </p>
+
+                  <div className="flex flex-col gap-2">
+                    {item.modifiers.map((mod) => (
+                      <div
+                        key={mod.id}
+                        className="rounded-xl bg-shalom-amber px-3.5 py-2 text-base sm:text-lg font-black text-shalom-obsidian uppercase tracking-wide break-words"
+                      >
+                        {mod.name}
+                      </div>
+                    ))}
+                    {item.presentations.map((pres) => (
+                      <div
+                        key={`${pres.group_name}-${pres.option_id}`}
+                        className="rounded-xl bg-shalom-amber px-3.5 py-2 text-base sm:text-lg font-black text-shalom-obsidian uppercase tracking-wide break-words"
+                      >
+                        {pres.label}
+                      </div>
+                    ))}
+                    {item.notes && (
+                      <div className="rounded-xl bg-orange-100 border border-orange-300 px-3.5 py-2 text-sm sm:text-base font-extrabold text-orange-950 break-words">
+                        NOTA: {item.notes}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {primaryOrder.notes && (
+              <div className="rounded-xl bg-orange-100 border border-orange-300 px-3.5 py-2 text-base font-extrabold text-orange-950">
+                NOTA DEL PEDIDO: {primaryOrder.notes}
+              </div>
+            )}
+
+            {myActiveOrder ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleMarkReady(myActiveOrder.id)}
+                className="w-full h-16 rounded-2xl bg-shalom-lime hover:brightness-95 text-shalom-dark text-xl font-black flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition"
+              >
+                <CheckCircle2 className="w-6 h-6" />
+                <span>{busy ? 'Actualizando...' : 'Marcar como listo'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy || !session.user.on_shift}
+                onClick={() => void handleAcceptNext()}
+                className="w-full h-16 rounded-2xl bg-shalom-obsidian hover:bg-shalom-deep disabled:bg-slate-300 text-white text-xl font-black shadow-sm active:scale-[0.98] transition"
+              >
+                {busy ? 'Aceptando...' : 'Aceptar y preparar'}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2 shadow-sm">
+            <p className="text-2xl font-extrabold text-shalom-obsidian">Sin pedidos en cola</p>
+            <p className="text-sm text-slate-500">
+              Las nuevas comandas aparecerán aquí automáticamente en orden de llegada.
+            </p>
+          </div>
+        )}
+
+          </div>
+
+          {(remainingQueue.length > 0 || otherCookActive.length > 0) && (
+            <aside className="lg:col-span-4 space-y-3">
+              {/* Vista previa de la cola común (KDS en TV/laptop) */}
+              {remainingQueue.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 px-1">
+                    En cola ({remainingQueue.length})
+                  </h3>
+                  {remainingQueue.map((o) => (
+                    <div
+                      key={o.id}
+                      className="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm font-bold text-shalom-obsidian shadow-sm"
+                    >
+                      <span className="min-w-0 break-words">
+                        {formatFolio(o.folio)} · {serviceLabel(o.service_type, o.table_number)} ·{' '}
+                        {o.customer_name}
+                      </span>
+                      <span className="text-slate-600 shrink-0">{formatTime(o.created_at)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {otherCookActive.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-800 px-1">
+                    Otro cocinero
+                  </h3>
+                  {otherCookActive.map((o) => (
+                    <div
+                      key={o.id}
+                      className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs font-bold text-amber-900 flex items-center justify-between gap-2"
+                    >
+                      <span>{formatFolio(o.folio)} · {o.customer_name}</span>
+                      <span className="shrink-0">{serviceLabel(o.service_type, o.table_number)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </aside>
+          )}
+        </div>
+      </main>
+
+      {/* Botón inferior de ingredientes agotados (mockup 3) */}
+      <div className="fixed bottom-0 left-0 right-0 px-3 sm:px-4 pt-3 safe-pb-lg bg-gradient-to-t from-shalom-surface via-shalom-surface to-transparent z-10">
+        <button
+          type="button"
+          onClick={() => setShowIngredients(true)}
+          className="w-full max-w-3xl mx-auto block h-14 rounded-2xl bg-white border-2 border-red-200 hover:border-red-400 text-red-700 font-extrabold text-base shadow-sm"
+        >
+          Marcar ingredientes agotados
+        </button>
+      </div>
+
+      {showIngredients && catalog && (
+        <IngredientsModal
+          sessionToken={session.session_token}
+          ingredients={catalog.ingredients}
+          onChanged={onRefresh}
+          onClose={() => setShowIngredients(false)}
+        />
+      )}
+    </div>
+  );
+}
