@@ -30,8 +30,30 @@ export function PinLogin({ onLogin }: PinLoginProps) {
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lockSeconds, setLockSeconds] = useState(0);
+
+  // Cuenta regresiva visual cuando el dispositivo está bloqueado
+  useEffect(() => {
+    if (lockSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setLockSeconds((prev) => {
+        if (prev <= 1) {
+          setError(null);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockSeconds]);
+
+  const isLocked = lockSeconds > 0;
+  const formattedLockTime = `${String(Math.floor(lockSeconds / 60)).padStart(2, '0')}:${String(
+    lockSeconds % 60,
+  ).padStart(2, '0')}`;
 
   async function handleKey(key: string) {
+    if (isLocked) return;
     await unlockAudio();
     setError(null);
     if (key === 'del') {
@@ -43,6 +65,7 @@ export function PinLogin({ onLogin }: PinLoginProps) {
   }
 
   async function handleSubmit() {
+    if (isLocked) return;
     await unlockAudio();
     if (pin.length < 4) {
       setError('Ingresa al menos 4 dígitos.');
@@ -61,8 +84,28 @@ export function PinLogin({ onLogin }: PinLoginProps) {
         p_device_id: getOrCreateDeviceId(),
       });
       if (rpcError) throw new Error(rpcError.message);
+
+      const result = data as {
+        ok?: boolean;
+        locked?: boolean;
+        wait_seconds?: number;
+        error?: string;
+        session_token?: string;
+        user?: StaffSession['user'];
+      };
+
+      if (result.ok === false || !result.session_token || !result.user) {
+        if (result.locked && result.wait_seconds) {
+          setLockSeconds(result.wait_seconds);
+        }
+        setError(result.error || 'PIN incorrecto.');
+        playAlert('warning');
+        setPin('');
+        return;
+      }
+
       playAlert('new_order');
-      onLogin(data as StaffSession);
+      onLogin({ session_token: result.session_token, user: result.user });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al validar PIN.');
       playAlert('warning');
@@ -157,9 +200,14 @@ export function PinLogin({ onLogin }: PinLoginProps) {
             )}
           </div>
 
-          {error && (
-            <div className="rounded-xl bg-red-500/20 border border-red-400/50 text-red-100 text-sm px-3.5 py-2.5 text-center font-semibold">
-              {error}
+          {(error || isLocked) && (
+            <div className="rounded-xl bg-red-500/20 border border-red-400/50 text-red-100 text-sm px-3.5 py-2.5 text-center font-semibold space-y-1">
+              <p>{error || 'Demasiados intentos fallidos.'}</p>
+              {isLocked && (
+                <p className="font-mono text-base font-extrabold text-shalom-amber">
+                  Intenta de nuevo en {formattedLockTime}
+                </p>
+              )}
             </div>
           )}
 
@@ -172,9 +220,9 @@ export function PinLogin({ onLogin }: PinLoginProps) {
                 <button
                   key={key}
                   type="button"
-                  disabled={loading}
+                  disabled={loading || isLocked}
                   onClick={() => void handleKey(key)}
-                  className="h-16 sm:h-[72px] rounded-2xl bg-white/10 hover:bg-white/20 active:bg-shalom-cyan/30 active:scale-95 transition border border-white/15 text-2xl sm:text-3xl font-bold text-white flex items-center justify-center"
+                  className="h-16 sm:h-[72px] rounded-2xl bg-white/10 hover:bg-white/20 disabled:opacity-40 active:bg-shalom-cyan/30 active:scale-95 transition border border-white/15 text-2xl sm:text-3xl font-bold text-white flex items-center justify-center"
                 >
                   {key === 'del' ? <Delete className="w-7 h-7 text-shalom-orange" /> : key}
                 </button>
@@ -184,12 +232,14 @@ export function PinLogin({ onLogin }: PinLoginProps) {
 
           <button
             type="button"
-            disabled={loading || pin.length < 4}
+            disabled={loading || isLocked || pin.length < 4}
             onClick={() => void handleSubmit()}
             className="w-full h-14 sm:h-16 rounded-2xl bg-shalom-cyan hover:bg-shalom-cyan-dark disabled:bg-white/15 disabled:text-white/40 text-shalom-dark text-lg sm:text-xl font-black flex items-center justify-center gap-2 transition active:scale-[0.98] shadow-lg"
           >
             <LogIn className="w-5 h-5" />
-            <span>{loading ? 'Verificando...' : 'Entrar'}</span>
+            <span>
+              {isLocked ? `Bloqueado (${formattedLockTime})` : loading ? 'Verificando...' : 'Entrar'}
+            </span>
           </button>
         </div>
       </div>

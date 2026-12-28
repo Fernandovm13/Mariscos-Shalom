@@ -1,6 +1,6 @@
 -- App Mariscos Shalom - Protección contra fuerza bruta en login por PIN
--- Límite: 5 intentos fallidos por dispositivo -> bloqueo temporal de 15 minutos
--- Límite global de respaldo: 20 intentos fallidos en 15 minutos
+-- Importante: devuelve JSON ({ ok: false, ... }) en lugar de RAISE EXCEPTION para que
+-- el INSERT del intento fallido SÍ se confirme (no se revierta por rollback).
 
 create table if not exists public.pin_login_attempts (
   id uuid primary key default gen_random_uuid(),
@@ -15,7 +15,6 @@ create index if not exists idx_pin_attempts_time
   on public.pin_login_attempts(attempted_at desc);
 
 alter table public.pin_login_attempts enable row level security;
--- Sin políticas SELECT/INSERT públicas: solo accesible vía login_with_pin (SECURITY DEFINER).
 
 -- Eliminar firma anterior de 1 parámetro para evitar ambigüedad en PostgREST/RPC
 drop function if exists public.login_with_pin(text);
@@ -37,6 +36,7 @@ declare
   v_device_fails integer := 0;
   v_global_fails integer := 0;
   v_oldest_in_window timestamptz;
+  v_wait_seconds integer;
   v_wait_minutes integer;
   v_remaining integer;
   v_user public.staff_users;
@@ -58,11 +58,17 @@ begin
     and attempted_at >= now() - v_window;
 
   if v_device_fails >= v_max_device then
-    v_wait_minutes := greatest(
+    v_wait_seconds := greatest(
       1,
-      ceil(extract(epoch from ((v_oldest_in_window + v_window) - now())) / 60.0)::integer
+      ceil(extract(epoch from ((v_oldest_in_window + v_window) - now())))::integer
     );
-    raise exception 'Demasiados intentos fallidos. Espera % minuto(s) e intenta de nuevo.', v_wait_minutes;
+    v_wait_minutes := greatest(1, ceil(v_wait_seconds / 60.0)::integer);
+    return jsonb_build_object(
+      'ok', false,
+      'locked', true,
+      'wait_seconds', v_wait_seconds,
+      'error', format('Demasiados intentos fallidos. Espera %s minuto(s) e intenta de nuevo.', v_wait_minutes)
+    );
   end if;
 
   -- Contar fallos recientes globales (respaldo contra rotación de device_id)
@@ -72,7 +78,12 @@ begin
   where attempted_at >= now() - v_window;
 
   if v_global_fails >= v_max_global then
-    raise exception 'Acceso temporalmente bloqueado por seguridad. Intenta en unos minutos.';
+    return jsonb_build_object(
+      'ok', false,
+      'locked', true,
+      'wait_seconds', 900,
+      'error', 'Acceso temporalmente bloqueado por seguridad. Intenta en 15 minutos.'
+    );
   end if;
 
   -- Validar PIN
@@ -88,10 +99,21 @@ begin
 
     v_remaining := v_max_device - (v_device_fails + 1);
     if v_remaining <= 0 then
-      raise exception 'PIN incorrecto. Se alcanzó el límite de 5 intentos; espera 15 minutos.';
+      return jsonb_build_object(
+        'ok', false,
+        'locked', true,
+        'wait_seconds', 900,
+        'remaining_attempts', 0,
+        'error', 'PIN incorrecto. Límite de 5 intentos alcanzado; espera 15 minutos.'
+      );
     end if;
 
-    raise exception 'PIN incorrecto. Te quedan % intento(s).', v_remaining;
+    return jsonb_build_object(
+      'ok', false,
+      'locked', false,
+      'remaining_attempts', v_remaining,
+      'error', format('PIN incorrecto. Te quedan %s intento(s).', v_remaining)
+    );
   end if;
 
   -- Login exitoso: limpiar fallos previos de este dispositivo
@@ -110,6 +132,7 @@ begin
   returning token into v_token;
 
   return jsonb_build_object(
+    'ok', true,
     'session_token', v_token,
     'user', jsonb_build_object(
       'id', v_user.id,
