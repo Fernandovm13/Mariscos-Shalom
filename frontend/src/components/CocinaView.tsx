@@ -9,20 +9,24 @@ import {
 import { formatFolio, formatTime, serviceLabel } from '../lib/format';
 import { playAlert } from '../lib/sound';
 import { IngredientsModal } from './IngredientsModal';
-import type { CatalogBundle, KitchenOrder, StaffSession } from '../types/domain';
+import type { CatalogBundle, KitchenOrder, LocationInfo, StaffSession } from '../types/domain';
 
 interface CocinaViewProps {
   session: StaffSession;
+  locations: LocationInfo[];
+  activeLocation: LocationInfo | null;
   catalog: CatalogBundle | null;
   kitchenOrders: KitchenOrder[];
   activeCooks: number;
-  onShiftChanged: (onShift: boolean) => void;
+  onShiftChanged: (onShift: boolean, locationId?: string) => void;
   onRefresh: () => Promise<void>;
   onLogout: () => void;
 }
 
 export function CocinaView({
   session,
+  locations,
+  activeLocation,
   catalog,
   kitchenOrders,
   activeCooks,
@@ -51,11 +55,33 @@ export function CocinaView({
     setBusy(true);
     setMsg(null);
     try {
-      const res = await setCookShiftRpc(session.session_token, !session.user.on_shift);
-      onShiftChanged(res.on_shift);
+      const res = await setCookShiftRpc(
+        session.session_token,
+        !session.user.on_shift,
+        activeLocation?.id,
+      );
+      onShiftChanged(res.on_shift, res.location_id);
       await onRefresh();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Error al cambiar turno.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSwitchLocation(nextLocId: string) {
+    if (myActiveOrder) {
+      setMsg('Termina y marca como Lista tu comanda actual antes de cambiar de sucursal.');
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await setCookShiftRpc(session.session_token, session.user.on_shift, nextLocId);
+      onShiftChanged(res.on_shift, nextLocId);
+      await onRefresh();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'No se pudo cambiar de sucursal.');
     } finally {
       setBusy(false);
     }
@@ -65,7 +91,7 @@ export function CocinaView({
     setBusy(true);
     setMsg(null);
     try {
-      const res = await acceptNextOrderRpc(session.session_token);
+      const res = await acceptNextOrderRpc(session.session_token, activeLocation?.id);
       if (!res.accepted) {
         setMsg(res.reason || 'No hay pedidos en cola.');
       } else {
@@ -122,11 +148,31 @@ export function CocinaView({
             </h1>
             <p className="text-[11px] text-shalom-cyan font-medium truncate">
               Bienvenido, <strong className="text-white">{session.user.name}</strong> ·{' '}
+              {activeLocation ? `${activeLocation.name} · ` : ''}
               {activeCooks === 1 ? '1 en turno' : `${activeCooks} en turno`}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+          {locations.length > 1 && (
+            <div className="flex rounded-xl bg-white/10 p-0.5 border border-white/15">
+              {locations.map((loc) => (
+                <button
+                  key={loc.id}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleSwitchLocation(loc.id)}
+                  className={`h-8 px-2.5 rounded-lg text-[11px] font-extrabold transition ${
+                    activeLocation?.id === loc.id
+                      ? 'bg-shalom-cyan text-shalom-dark'
+                      : 'text-white/80 hover:text-white'
+                  }`}
+                >
+                  {loc.name}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setShowIngredients(true)}
@@ -364,6 +410,8 @@ export function CocinaView({
         <IngredientsModal
           sessionToken={session.session_token}
           ingredients={catalog.ingredients}
+          locationId={activeLocation?.id}
+          locationName={activeLocation?.name}
           onChanged={onRefresh}
           onClose={() => setShowIngredients(false)}
         />

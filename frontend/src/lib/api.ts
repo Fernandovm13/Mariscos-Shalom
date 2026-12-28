@@ -3,6 +3,7 @@ import type {
   CashCutReport,
   CatalogBundle,
   KitchenOrder,
+  LocationInfo,
   MenuCategory,
   MenuItemFull,
   MenuItemSize,
@@ -25,7 +26,18 @@ function requireClient() {
   return supabase;
 }
 
-export async function fetchCatalog(): Promise<CatalogBundle> {
+export async function fetchLocations(): Promise<LocationInfo[]> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('locations')
+    .select('*')
+    .eq('is_active', true)
+    .order('sort_order', { ascending: true });
+  if (error) return [];
+  return (data || []) as LocationInfo[];
+}
+
+export async function fetchCatalog(locationId?: string | null): Promise<CatalogBundle> {
   const client = requireClient();
 
   const [
@@ -35,6 +47,7 @@ export async function fetchCatalog(): Promise<CatalogBundle> {
     linksRes,
     modsRes,
     ingsRes,
+    locIngsRes,
     groupsRes,
     optionsRes,
   ] = await Promise.all([
@@ -43,7 +56,10 @@ export async function fetchCatalog(): Promise<CatalogBundle> {
     client.from('menu_item_sizes').select('*').order('sort_order', { ascending: true }),
     client.from('menu_item_ingredients').select('menu_item_id, ingredient_id'),
     client.from('menu_modifiers').select('*').order('sort_order', { ascending: true }),
-    client.from('ingredients').select('*').order('name', { ascending: true }),
+    client.from('ingredients').select('*').eq('is_active', true).order('name', { ascending: true }),
+    locationId
+      ? client.from('location_ingredients').select('ingredient_id, is_available').eq('location_id', locationId)
+      : Promise.resolve({ data: null, error: null }),
     client.from('menu_presentation_groups').select('*'),
     client.from('menu_presentation_options').select('*').order('sort_order', { ascending: true }),
   ]);
@@ -58,6 +74,18 @@ export async function fetchCatalog(): Promise<CatalogBundle> {
     groupsRes.error ||
     optionsRes.error;
   if (anyErr) throw new Error(anyErr.message);
+
+  const locAvailMap = new Map<string, boolean>();
+  if (locIngsRes.data && !locIngsRes.error) {
+    for (const row of locIngsRes.data as Array<{ ingredient_id: string; is_available: boolean }>) {
+      locAvailMap.set(row.ingredient_id, row.is_available);
+    }
+  }
+
+  const ingredients = (ingsRes.data || []).map((ing) => ({
+    ...ing,
+    is_available: locAvailMap.has(ing.id) ? Boolean(locAvailMap.get(ing.id)) : ing.is_available,
+  }));
 
   const sizesByItem = new Map<string, MenuItemSize[]>();
   for (const s of (sizesRes.data || []) as MenuItemSize[]) {
@@ -101,22 +129,25 @@ export async function fetchCatalog(): Promise<CatalogBundle> {
     categories: (catRes.data || []) as MenuCategory[],
     items,
     modifiers: (modsRes.data || []) as MenuModifier[],
-    ingredients: ingsRes.data || [],
+    ingredients,
   };
 }
 
-export async function fetchOrders(): Promise<{ orders: OrderFull[]; openAccounts: OpenAccount[] }> {
+export async function fetchOrders(locationId?: string | null): Promise<{ orders: OrderFull[]; openAccounts: OpenAccount[] }> {
   const client = requireClient();
 
+  let ordersQuery = client.from('orders').select('*').order('created_at', { ascending: false }).limit(200);
+  let accountsQuery = client.from('accounts').select('*').eq('is_closed', false).order('opened_at', { ascending: false });
+  if (locationId) {
+    ordersQuery = ordersQuery.eq('location_id', locationId);
+    accountsQuery = accountsQuery.eq('location_id', locationId);
+  }
+
   const [ordersRes, itemsRes, paymentsRes, accountsRes] = await Promise.all([
-    client.from('orders').select('*').order('created_at', { ascending: false }).limit(200),
+    ordersQuery,
     client.from('order_items').select('*').order('created_at', { ascending: true }),
     client.from('payments').select('*'),
-    client
-      .from('accounts')
-      .select('*')
-      .eq('is_closed', false)
-      .order('opened_at', { ascending: false }),
+    accountsQuery,
   ]);
 
   const anyErr = ordersRes.error || itemsRes.error || paymentsRes.error || accountsRes.error;
@@ -159,18 +190,21 @@ export async function fetchOrders(): Promise<{ orders: OrderFull[]; openAccounts
   };
 }
 
-export async function fetchKitchenOrders(sessionToken: string): Promise<KitchenOrder[]> {
+export async function fetchKitchenOrders(sessionToken: string, locationId?: string | null): Promise<KitchenOrder[]> {
   const client = requireClient();
   const { data, error } = await client.rpc('get_kitchen_orders', {
     p_session_token: sessionToken,
+    p_location_id: locationId || null,
   });
   if (error) throw new Error(error.message);
   return (data || []) as KitchenOrder[];
 }
 
-export async function fetchActiveCooksCount(): Promise<number> {
+export async function fetchActiveCooksCount(locationId?: string | null): Promise<number> {
   const client = requireClient();
-  const { data, error } = await client.rpc('get_active_cooks_count');
+  const { data, error } = await client.rpc('get_active_cooks_count', {
+    p_location_id: locationId || null,
+  });
   if (error) return 1;
   return Number(data || 0);
 }
@@ -182,6 +216,7 @@ export async function createOrderRpc(params: {
   tableNumber: string;
   serviceType: ServiceType;
   accountId: string | null;
+  locationId?: string | null;
   notes: string;
   items: Array<{
     menu_item_id: string;
@@ -202,6 +237,7 @@ export async function createOrderRpc(params: {
     p_items: params.items,
     p_account_id: params.accountId,
     p_notes: params.notes || null,
+    p_location_id: params.locationId || null,
   });
   if (error) throw new Error(error.message);
   return data as {
@@ -212,23 +248,25 @@ export async function createOrderRpc(params: {
   };
 }
 
-export async function acceptNextOrderRpc(sessionToken: string): Promise<{ accepted: boolean; folio?: number; reason?: string }> {
+export async function acceptNextOrderRpc(sessionToken: string, locationId?: string | null): Promise<{ accepted: boolean; folio?: number; reason?: string }> {
   const client = requireClient();
   const { data, error } = await client.rpc('accept_next_order', {
     p_session_token: sessionToken,
+    p_location_id: locationId || null,
   });
   if (error) throw new Error(error.message);
   return data as { accepted: boolean; folio?: number; reason?: string };
 }
 
-export async function setCookShiftRpc(sessionToken: string, onShift: boolean) {
+export async function setCookShiftRpc(sessionToken: string, onShift: boolean, locationId?: string | null) {
   const client = requireClient();
   const { data, error } = await client.rpc('set_cook_shift', {
     p_session_token: sessionToken,
     p_on_shift: onShift,
+    p_location_id: locationId || null,
   });
   if (error) throw new Error(error.message);
-  return data as { on_shift: boolean; released_orders: number };
+  return data as { on_shift: boolean; location_id?: string; released_orders: number };
 }
 
 export async function updateOrderStatusRpc(
@@ -269,12 +307,18 @@ export async function confirmOrderChangeRpc(sessionToken: string, orderId: strin
   return data;
 }
 
-export async function toggleIngredientRpc(sessionToken: string, ingredientId: string, isAvailable: boolean) {
+export async function toggleIngredientRpc(
+  sessionToken: string,
+  ingredientId: string,
+  isAvailable: boolean,
+  locationId?: string | null,
+) {
   const client = requireClient();
   const { data, error } = await client.rpc('toggle_ingredient_availability', {
     p_session_token: sessionToken,
     p_ingredient_id: ingredientId,
     p_is_available: isAvailable,
+    p_location_id: locationId || null,
   });
   if (error) throw new Error(error.message);
   return data as { ingredient_id: string; is_available: boolean; alerted_orders: number };
@@ -318,11 +362,16 @@ export async function payAccountRpc(params: {
   return data as { account_id: string; orders_paid: number; method: PaymentMethod; amount_due: number; change_given: number };
 }
 
-export async function fetchDailyCashCutRpc(sessionToken: string, date: string): Promise<CashCutReport> {
+export async function fetchDailyCashCutRpc(
+  sessionToken: string,
+  date: string,
+  locationId?: string | null,
+): Promise<CashCutReport> {
   const client = requireClient();
   const { data, error } = await client.rpc('get_daily_cash_cut', {
     p_session_token: sessionToken,
     p_date: date,
+    p_location_id: locationId || null,
   });
   if (error) throw new Error(error.message);
   return data as CashCutReport;
@@ -409,27 +458,32 @@ export interface CashCutDetails {
   cancelledOrders: OrderFull[];
 }
 
-export async function fetchCashCutDetails(date: string): Promise<CashCutDetails> {
+export async function fetchCashCutDetails(date: string, locationId?: string | null): Promise<CashCutDetails> {
   const client = requireClient();
   const startIso = `${date}T00:00:00.000Z`;
   const endDate = new Date(`${date}T00:00:00.000Z`);
   endDate.setUTCDate(endDate.getUTCDate() + 1);
   const endIso = endDate.toISOString();
 
-  const [payRes, createdOrdersRes] = await Promise.all([
-    client
-      .from('payments')
-      .select('*')
-      .gte('recorded_at', startIso)
-      .lt('recorded_at', endIso)
-      .order('recorded_at', { ascending: false }),
-    client
-      .from('orders')
-      .select('*')
-      .gte('created_at', startIso)
-      .lt('created_at', endIso)
-      .order('created_at', { ascending: false }),
-  ]);
+  let payQuery = client
+    .from('payments')
+    .select('*')
+    .gte('recorded_at', startIso)
+    .lt('recorded_at', endIso)
+    .order('recorded_at', { ascending: false });
+  let createdQuery = client
+    .from('orders')
+    .select('*')
+    .gte('created_at', startIso)
+    .lt('created_at', endIso)
+    .order('created_at', { ascending: false });
+
+  if (locationId) {
+    payQuery = payQuery.eq('location_id', locationId);
+    createdQuery = createdQuery.eq('location_id', locationId);
+  }
+
+  const [payRes, createdOrdersRes] = await Promise.all([payQuery, createdQuery]);
 
   const firstErr = payRes.error || createdOrdersRes.error;
   if (firstErr) throw new Error(firstErr.message);
@@ -558,11 +612,15 @@ export async function adminDeletePresentationOptionRpc(
   if (error) throw new Error(error.message);
 }
 
-export async function fetchInventory(date: string): Promise<{
+export async function fetchInventory(date: string, locationId?: string | null): Promise<{
   items: import('../types/domain').InventoryItem[];
   records: import('../types/domain').InventoryDailyRecord[];
 }> {
   const client = requireClient();
+  let recQuery = client.from('inventory_daily_records').select('*').eq('inventory_date', date);
+  if (locationId) {
+    recQuery = recQuery.eq('location_id', locationId);
+  }
   const [itemsRes, recRes] = await Promise.all([
     client
       .from('inventory_items')
@@ -570,10 +628,7 @@ export async function fetchInventory(date: string): Promise<{
       .eq('is_active', true)
       .order('sort_order', { ascending: true })
       .order('name', { ascending: true }),
-    client
-      .from('inventory_daily_records')
-      .select('*')
-      .eq('inventory_date', date),
+    recQuery,
   ]);
 
   const err = itemsRes.error || recRes.error;
@@ -595,6 +650,7 @@ export async function saveInventoryEntriesRpc(params: {
   sessionToken: string;
   date: string;
   mode: 'opening' | 'closing';
+  locationId?: string | null;
   entries: Array<{ item_id: string; qty: string }>;
 }) {
   const client = requireClient();
@@ -603,6 +659,7 @@ export async function saveInventoryEntriesRpc(params: {
     p_date: params.date,
     p_mode: params.mode,
     p_entries: params.entries,
+    p_location_id: params.locationId || null,
   });
   if (error) throw new Error(error.message);
   return data as { date: string; mode: string; saved_count: number };

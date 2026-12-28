@@ -5,6 +5,7 @@ import {
   ClipboardList,
   LogOut,
   PlusCircle,
+  Receipt,
   X,
 } from 'lucide-react';
 import {
@@ -21,10 +22,12 @@ import {
   serviceLabel,
 } from '../lib/format';
 import { playAlert } from '../lib/sound';
+import { CashCutModal } from './CashCutModal';
 import { NewOrderPanel } from './NewOrderPanel';
 import { OrderChangeModal } from './OrderChangeModal';
 import type {
   CatalogBundle,
+  LocationInfo,
   OpenAccount,
   OrderFull,
   PaymentMethod,
@@ -33,6 +36,7 @@ import type {
 
 interface MeseroViewProps {
   session: StaffSession;
+  activeLocation: LocationInfo | null;
   catalog: CatalogBundle | null;
   orders: OrderFull[];
   openAccounts: OpenAccount[];
@@ -42,6 +46,7 @@ interface MeseroViewProps {
 
 export function MeseroView({
   session,
+  activeLocation,
   catalog,
   orders,
   openAccounts,
@@ -50,6 +55,7 @@ export function MeseroView({
 }: MeseroViewProps) {
   const [tab, setTab] = useState<'nuevo' | 'pedidos'>('nuevo');
   const [filter, setFilter] = useState<'todas' | 'listas' | 'cobrar'>('todas');
+  const [showCashCut, setShowCashCut] = useState(false);
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
   const [payingOrder, setPayingOrder] = useState<OrderFull | null>(null);
   const [payWhole, setPayWhole] = useState(false);
@@ -184,18 +190,30 @@ export function MeseroView({
               </h1>
               <p className="text-[11px] text-shalom-cyan font-medium truncate">
                 Bienvenido, <strong className="text-white">{session.user.name}</strong>
+                {activeLocation ? ` · ${activeLocation.name}` : ''}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onLogout}
-            className="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1 shrink-0"
-            title="Salir"
-          >
-            <LogOut className="w-4 h-4" />
-            <span className="hidden sm:inline">Salir</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowCashCut(true)}
+              className="h-9 px-2.5 sm:px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1"
+              title="Corte de caja"
+            >
+              <Receipt className="w-4 h-4 text-shalom-cyan" />
+              <span className="hidden sm:inline">Corte</span>
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1"
+              title="Salir"
+            >
+              <LogOut className="w-4 h-4" />
+              <span className="hidden sm:inline">Salir</span>
+            </button>
+          </div>
         </header>
 
         {/* Tabs siempre visibles (Nuevo pedido intacto) */}
@@ -229,6 +247,8 @@ export function MeseroView({
             sessionToken={session.session_token}
             catalog={catalog}
             openAccounts={openAccounts}
+            locationId={activeLocation?.id}
+            defaultServiceType={activeLocation?.is_express ? 'para_llevar' : 'comer_aqui'}
             onOrderCreated={async () => {
               await onRefresh();
             }}
@@ -589,6 +609,15 @@ export function MeseroView({
             </div>
           </div>
         </div>
+      )}
+
+      {showCashCut && (
+        <CashCutModal
+          sessionToken={session.session_token}
+          locationId={activeLocation?.id}
+          locationName={activeLocation?.name}
+          onClose={() => setShowCashCut(false)}
+        />
       )}
 
       {changeModal && (

@@ -7,6 +7,8 @@ import type { Ingredient } from '../types/domain';
 interface IngredientsModalProps {
   sessionToken: string;
   ingredients: Ingredient[];
+  locationId?: string | null;
+  locationName?: string | null;
   onChanged: () => Promise<void>;
   onClose: () => void;
 }
@@ -14,6 +16,8 @@ interface IngredientsModalProps {
 export function IngredientsModal({
   sessionToken,
   ingredients,
+  locationId,
+  locationName,
   onChanged,
   onClose,
 }: IngredientsModalProps) {
@@ -24,7 +28,7 @@ export function IngredientsModal({
     setBusyId(ing.id);
     setMessage(null);
     try {
-      const res = await toggleIngredientRpc(sessionToken, ing.id, !ing.is_available);
+      const res = await toggleIngredientRpc(sessionToken, ing.id, !ing.is_available, locationId);
       await onChanged();
       if (!res.is_available && res.alerted_orders > 0) {
         playAlert('warning');
@@ -46,7 +50,9 @@ export function IngredientsModal({
       <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden">
         <div className="shrink-0 bg-shalom-obsidian text-white px-5 py-4 flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-bold">Ingredientes agotados</h2>
+            <h2 className="text-xl font-bold">
+              Ingredientes agotados{locationName ? ` · ${locationName}` : ''}
+            </h2>
             <p className="text-xs text-shalom-cyan">Toca para agotar o reactivar al instante</p>
           </div>
           <button

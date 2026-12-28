@@ -15,11 +15,24 @@ export type PaymentStatus = 'pendiente' | 'pagado';
 
 export type PaymentMethod = 'efectivo' | 'transferencia';
 
+export interface LocationInfo {
+  id: string;
+  code: string;
+  name: string;
+  is_express: boolean;
+  is_active: boolean;
+  sort_order: number;
+}
+
 export interface StaffUser {
   id: string;
   name: string;
   role: StaffRole;
   on_shift: boolean;
+  default_location_id?: string | null;
+  current_location_id?: string | null;
+  location_name?: string | null;
+  location_code?: string | null;
 }
 
 export interface StaffSession {
@@ -135,6 +148,7 @@ export interface OrderFull {
   id: string;
   folio: number;
   account_id: string;
+  location_id?: string | null;
   customer_name: string;
   table_number: string | null;
   service_type: ServiceType;
@@ -158,6 +172,7 @@ export interface OrderFull {
 
 export interface OpenAccount {
   id: string;
+  location_id?: string | null;
   customer_name: string;
   table_number: string | null;
   service_type: ServiceType;

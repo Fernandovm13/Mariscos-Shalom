@@ -33,6 +33,7 @@ import { NewOrderPanel } from './NewOrderPanel';
 import { OrderChangeModal } from './OrderChangeModal';
 import type {
   CatalogBundle,
+  LocationInfo,
   OpenAccount,
   OrderFull,
   PaymentMethod,
@@ -41,6 +42,9 @@ import type {
 
 interface BarraViewProps {
   session: StaffSession;
+  locations: LocationInfo[];
+  activeLocation: LocationInfo | null;
+  onSelectLocation: (locationId: string) => void;
   catalog: CatalogBundle | null;
   orders: OrderFull[];
   openAccounts: OpenAccount[];
@@ -50,6 +54,9 @@ interface BarraViewProps {
 
 export function BarraView({
   session,
+  locations,
+  activeLocation,
+  onSelectLocation,
   catalog,
   orders,
   openAccounts,
@@ -253,11 +260,30 @@ export function BarraView({
             </h1>
             <p className="text-[11px] text-shalom-cyan font-medium truncate">
               Bienvenido, <strong className="text-white">{session.user.name}</strong>
+              {activeLocation ? ` · ${activeLocation.name}` : ''}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {locations.length > 1 && (
+            <div className="flex rounded-xl bg-white/10 p-0.5 border border-white/15">
+              {locations.map((loc) => (
+                <button
+                  key={loc.id}
+                  type="button"
+                  onClick={() => onSelectLocation(loc.id)}
+                  className={`h-8 px-2.5 rounded-lg text-[11px] font-extrabold transition ${
+                    activeLocation?.id === loc.id
+                      ? 'bg-shalom-cyan text-shalom-dark'
+                      : 'text-white/80 hover:text-white'
+                  }`}
+                >
+                  {loc.name}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setShowInventory(true)}
@@ -732,6 +758,8 @@ export function BarraView({
                 sessionToken={session.session_token}
                 catalog={catalog}
                 openAccounts={openAccounts}
+                locationId={activeLocation?.id}
+                defaultServiceType={activeLocation?.is_express ? 'para_llevar' : 'comer_aqui'}
                 onOrderCreated={async () => {
                   await onRefresh();
                   setShowNewOrder(false);
@@ -744,12 +772,19 @@ export function BarraView({
       )}
 
       {showCashCut && (
-        <CashCutModal sessionToken={session.session_token} onClose={() => setShowCashCut(false)} />
+        <CashCutModal
+          sessionToken={session.session_token}
+          locationId={activeLocation?.id}
+          locationName={activeLocation?.name}
+          onClose={() => setShowCashCut(false)}
+        />
       )}
 
       {showInventory && (
         <InventoryModal
           sessionToken={session.session_token}
+          locationId={activeLocation?.id}
+          locationName={activeLocation?.name}
           onClose={() => setShowInventory(false)}
         />
       )}
@@ -767,6 +802,8 @@ export function BarraView({
         <IngredientsModal
           sessionToken={session.session_token}
           ingredients={catalog.ingredients}
+          locationId={activeLocation?.id}
+          locationName={activeLocation?.name}
           onChanged={onRefresh}
           onClose={() => setShowIngredients(false)}
         />

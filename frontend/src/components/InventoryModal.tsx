@@ -6,10 +6,17 @@ import type { InventoryItem } from '../types/domain';
 
 interface InventoryModalProps {
   sessionToken: string;
+  locationId?: string | null;
+  locationName?: string | null;
   onClose: () => void;
 }
 
-export function InventoryModal({ sessionToken, onClose }: InventoryModalProps) {
+export function InventoryModal({
+  sessionToken,
+  locationId,
+  locationName,
+  onClose,
+}: InventoryModalProps) {
   const [date, setDate] = useState(todayIsoDate());
   const [tab, setTab] = useState<'opening' | 'closing' | 'summary'>('opening');
   const [activeCat, setActiveCat] = useState<string>('Mariscos');
@@ -24,7 +31,7 @@ export function InventoryModal({ sessionToken, onClose }: InventoryModalProps) {
     setLoading(true);
     setMsg(null);
     try {
-      const data = await fetchInventory(targetDate);
+      const data = await fetchInventory(targetDate, locationId);
       setItems(data.items);
       const openMap: Record<string, string> = {};
       const closeMap: Record<string, string> = {};
@@ -46,7 +53,7 @@ export function InventoryModal({ sessionToken, onClose }: InventoryModalProps) {
 
   useEffect(() => {
     void load(date);
-  }, [date]);
+  }, [date, locationId]);
 
   const categories = useMemo(() => {
     const seen = new Set<string>();
@@ -79,6 +86,7 @@ export function InventoryModal({ sessionToken, onClose }: InventoryModalProps) {
         sessionToken,
         date,
         mode: tab,
+        locationId,
         entries,
       });
       setMsg({
@@ -104,7 +112,9 @@ export function InventoryModal({ sessionToken, onClose }: InventoryModalProps) {
         {/* Header */}
         <div className="shrink-0 bg-shalom-obsidian text-white px-5 py-4 flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-xl font-extrabold">Inventario del día</h2>
+            <h2 className="text-xl font-extrabold">
+              Inventario del día{locationName ? ` · ${locationName}` : ''}
+            </h2>
             <p className="text-xs text-shalom-cyan">
               Consulta cualquier fecha · apertura, cierre y consumo
             </p>

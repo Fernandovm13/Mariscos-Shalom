@@ -21,9 +21,14 @@ function loadSession(): StaffSession | null {
 
 export function App() {
   const [session, setSession] = useState<StaffSession | null>(() => loadSession());
+  const [activeLocationId, setActiveLocationId] = useState<string | null>(() => {
+    const s = loadSession();
+    return s?.user.current_location_id || s?.user.default_location_id || null;
+  });
   const [isOnline, setIsOnline] = useState<boolean>(() => navigator.onLine);
 
   const {
+    locations,
     catalog,
     orders,
     openAccounts,
@@ -32,7 +37,13 @@ export function App() {
     loading,
     error,
     refreshAll,
-  } = useRestaurantData(session);
+  } = useRestaurantData(session, activeLocationId);
+
+  const activeLocation =
+    locations.find((l) => l.id === activeLocationId) ||
+    locations.find((l) => l.id === session?.user.current_location_id) ||
+    locations[0] ||
+    null;
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -48,16 +59,25 @@ export function App() {
   function handleLogin(nextSession: StaffSession) {
     localStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
     setSession(nextSession);
+    setActiveLocationId(
+      nextSession.user.current_location_id || nextSession.user.default_location_id || null,
+    );
   }
 
-  function handleShiftChanged(onShift: boolean) {
+  function handleShiftChanged(onShift: boolean, locationId?: string) {
     if (!session) return;
+    const nextLoc = locationId || activeLocationId || session.user.current_location_id || null;
     const updated: StaffSession = {
       ...session,
-      user: { ...session.user, on_shift: onShift },
+      user: {
+        ...session.user,
+        on_shift: onShift,
+        current_location_id: nextLoc,
+      },
     };
     localStorage.setItem(SESSION_KEY, JSON.stringify(updated));
     setSession(updated);
+    if (locationId) setActiveLocationId(locationId);
   }
 
   async function handleLogout() {
@@ -66,6 +86,7 @@ export function App() {
     }
     localStorage.removeItem(SESSION_KEY);
     setSession(null);
+    setActiveLocationId(null);
   }
 
   return (
@@ -89,6 +110,8 @@ export function App() {
           ) : session.user.role === 'cocina' ? (
             <CocinaView
               session={session}
+              locations={locations}
+              activeLocation={activeLocation}
               catalog={catalog}
               kitchenOrders={kitchenOrders}
               activeCooks={activeCooks}
@@ -99,6 +122,7 @@ export function App() {
           ) : session.user.role === 'mesero' ? (
             <MeseroView
               session={session}
+              activeLocation={activeLocation}
               catalog={catalog}
               orders={orders}
               openAccounts={openAccounts}
@@ -108,6 +132,9 @@ export function App() {
           ) : (
             <BarraView
               session={session}
+              locations={locations}
+              activeLocation={activeLocation}
+              onSelectLocation={(locId) => setActiveLocationId(locId)}
               catalog={catalog}
               orders={orders}
               openAccounts={openAccounts}

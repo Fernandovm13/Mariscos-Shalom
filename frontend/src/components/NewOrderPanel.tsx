@@ -26,6 +26,8 @@ interface NewOrderPanelProps {
   sessionToken: string;
   catalog: CatalogBundle;
   openAccounts: OpenAccount[];
+  locationId?: string | null;
+  defaultServiceType?: ServiceType;
   onOrderCreated: (folio: number) => Promise<void>;
   onCancel?: () => void;
 }
@@ -36,11 +38,13 @@ export function NewOrderPanel({
   sessionToken,
   catalog,
   openAccounts,
+  locationId,
+  defaultServiceType = 'comer_aqui',
   onOrderCreated,
   onCancel,
 }: NewOrderPanelProps) {
   const [step, setStep] = useState<Step>(1);
-  const [serviceType, setServiceType] = useState<ServiceType>('comer_aqui');
+  const [serviceType, setServiceType] = useState<ServiceType>(defaultServiceType);
   const [accountId, setAccountId] = useState<string>('');
   const [customerName, setCustomerName] = useState('');
   const [tableNumber, setTableNumber] = useState('');
@@ -316,6 +320,7 @@ export function NewOrderPanel({
         tableNumber: serviceType === 'comer_aqui' ? tableNumber.trim() : '',
         serviceType,
         accountId: accountId || null,
+        locationId,
         notes: orderNotes.trim(),
         items: cart.map((entry) => ({
           menu_item_id: entry.menu_item_id,

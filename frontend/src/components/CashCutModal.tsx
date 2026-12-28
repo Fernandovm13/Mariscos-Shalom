@@ -19,6 +19,8 @@ import type { CashCutReport, OrderFull } from '../types/domain';
 
 interface CashCutModalProps {
   sessionToken: string;
+  locationId?: string | null;
+  locationName?: string | null;
   onClose: () => void;
 }
 
@@ -30,7 +32,12 @@ type CutFilter =
   | { kind: 'canceladas' }
   | { kind: 'user'; staffId: string; name: string };
 
-export function CashCutModal({ sessionToken, onClose }: CashCutModalProps) {
+export function CashCutModal({
+  sessionToken,
+  locationId,
+  locationName,
+  onClose,
+}: CashCutModalProps) {
   const [date, setDate] = useState(todayIsoDate());
   const [report, setReport] = useState<CashCutReport | null>(null);
   const [details, setDetails] = useState<CashCutDetails | null>(null);
@@ -45,8 +52,8 @@ export function CashCutModal({ sessionToken, onClose }: CashCutModalProps) {
     setSelectedOrder(null);
     try {
       const [rep, det] = await Promise.all([
-        fetchDailyCashCutRpc(sessionToken, targetDate),
-        fetchCashCutDetails(targetDate),
+        fetchDailyCashCutRpc(sessionToken, targetDate, locationId),
+        fetchCashCutDetails(targetDate, locationId),
       ]);
       setReport(rep);
       setDetails(det);
@@ -61,7 +68,7 @@ export function CashCutModal({ sessionToken, onClose }: CashCutModalProps) {
     setFilter(null);
     void load(date);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date]);
+  }, [date, locationId]);
 
   const userNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -143,7 +150,7 @@ export function CashCutModal({ sessionToken, onClose }: CashCutModalProps) {
               <h2 className="text-xl font-bold">
                 {selectedOrder
                   ? `Comanda ${formatFolio(selectedOrder.folio)}`
-                  : 'Corte de caja'}
+                  : `Corte de caja${locationName ? ` · ${locationName}` : ''}`}
               </h2>
               <p className="text-xs text-shalom-cyan">
                 {selectedOrder
