@@ -13,8 +13,15 @@ const SESSION_KEY = 'shalom_session_v1';
 function loadSession(): StaffSession | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? (JSON.parse(raw) as StaffSession) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StaffSession> | null;
+    if (!parsed || !parsed.session_token || !parsed.user || !parsed.user.id || !parsed.user.role) {
+      localStorage.removeItem(SESSION_KEY);
+      return null;
+    }
+    return parsed as StaffSession;
   } catch {
+    localStorage.removeItem(SESSION_KEY);
     return null;
   }
 }
@@ -23,7 +30,7 @@ export function App() {
   const [session, setSession] = useState<StaffSession | null>(() => loadSession());
   const [activeLocationId, setActiveLocationId] = useState<string | null>(() => {
     const s = loadSession();
-    return s?.user.current_location_id || s?.user.default_location_id || null;
+    return s?.user?.current_location_id || s?.user?.default_location_id || null;
   });
   const [isOnline, setIsOnline] = useState<boolean>(() => navigator.onLine);
 
@@ -41,7 +48,7 @@ export function App() {
 
   const activeLocation =
     locations.find((l) => l.id === activeLocationId) ||
-    locations.find((l) => l.id === session?.user.current_location_id) ||
+    locations.find((l) => l.id === session?.user?.current_location_id) ||
     locations[0] ||
     null;
 
