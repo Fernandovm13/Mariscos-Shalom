@@ -56,6 +56,7 @@ export function MeseroView({
   const [tab, setTab] = useState<'nuevo' | 'pedidos'>('nuevo');
   const [filter, setFilter] = useState<'todas' | 'listas' | 'cobrar'>('todas');
   const [showCashCut, setShowCashCut] = useState(false);
+  const canViewCashCut = Boolean(activeLocation?.is_express);
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
   const [payingOrder, setPayingOrder] = useState<OrderFull | null>(null);
   const [payWhole, setPayWhole] = useState(false);
@@ -195,15 +196,17 @@ export function MeseroView({
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowCashCut(true)}
-              className="h-9 px-2.5 sm:px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1"
-              title="Corte de caja"
-            >
-              <Receipt className="w-4 h-4 text-shalom-cyan" />
-              <span className="hidden sm:inline">Corte</span>
-            </button>
+            {canViewCashCut && (
+              <button
+                type="button"
+                onClick={() => setShowCashCut(true)}
+                className="h-9 px-2.5 sm:px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1"
+                title="Corte de caja"
+              >
+                <Receipt className="w-4 h-4 text-shalom-cyan" />
+                <span className="hidden sm:inline">Corte</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onLogout}
@@ -611,7 +614,7 @@ export function MeseroView({
         </div>
       )}
 
-      {showCashCut && (
+      {showCashCut && canViewCashCut && (
         <CashCutModal
           sessionToken={session.session_token}
           locationId={activeLocation?.id}

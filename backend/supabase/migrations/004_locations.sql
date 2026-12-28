@@ -760,6 +760,12 @@ begin
   v_user := public._require_session(p_session_token, array['barra', 'mesero', 'admin']::public.staff_role[]);
   if v_user.role = 'mesero' then
     v_loc_id := coalesce(v_user.default_location_id, v_user.current_location_id);
+    if not exists (
+      select 1 from public.locations
+      where id = v_loc_id and is_express = true
+    ) then
+      raise exception 'No tienes permisos para ver el corte de caja de esta sucursal.';
+    end if;
   else
     v_loc_id := coalesce(p_location_id, v_user.current_location_id, v_user.default_location_id);
   end if;
