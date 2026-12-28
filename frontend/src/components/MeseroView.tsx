@@ -3,10 +3,9 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardList,
-  Edit3,
   LogOut,
   PlusCircle,
-  XCircle,
+  X,
 } from 'lucide-react';
 import {
   payAccountRpc,
@@ -17,6 +16,7 @@ import {
   formatCurrency,
   formatFolio,
   formatTime,
+  paymentMethodLabel,
   prepStatusLabel,
   serviceLabel,
 } from '../lib/format';
@@ -49,6 +49,8 @@ export function MeseroView({
   onLogout,
 }: MeseroViewProps) {
   const [tab, setTab] = useState<'nuevo' | 'pedidos'>('nuevo');
+  const [filter, setFilter] = useState<'todas' | 'listas' | 'cobrar'>('todas');
+  const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
   const [payingOrder, setPayingOrder] = useState<OrderFull | null>(null);
   const [payWhole, setPayWhole] = useState(false);
   const [method, setMethod] = useState<PaymentMethod>('efectivo');
@@ -68,6 +70,14 @@ export function MeseroView({
     [orders],
   );
 
+  const filteredOrders = useMemo(() => {
+    if (filter === 'listas') return activeOrders.filter((o) => o.prep_status === 'listo');
+    if (filter === 'cobrar') return activeOrders.filter((o) => o.payment_status === 'pendiente');
+    return activeOrders;
+  }, [activeOrders, filter]);
+
+  const detailOrder = detailOrderId ? orders.find((o) => o.id === detailOrderId) || null : null;
+
   const accountPending = payingOrder
     ? orders.filter(
         (o) =>
@@ -79,6 +89,38 @@ export function MeseroView({
   const accountTotal = accountPending.reduce((s, o) => s + o.total_amount, 0);
   const targetAmount = payWhole && accountPending.length > 1 ? accountTotal : payingOrder?.total_amount || 0;
   const parsedCash = Number(cashInput || 0);
+
+  function statusBadge(status: string) {
+    if (status === 'listo') {
+      return (
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-shalom-lime text-shalom-dark shrink-0">
+          Listo ✓
+        </span>
+      );
+    }
+    if (status === 'en_preparacion') {
+      return (
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-shalom-amber text-shalom-obsidian shrink-0">
+          Preparando
+        </span>
+      );
+    }
+    return (
+      <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-100 text-shalom-cyan-dark shrink-0">
+        {prepStatusLabel(status)}
+      </span>
+    );
+  }
+
+  async function handleDeliver(orderId: string) {
+    setBusy(true);
+    try {
+      await updateOrderStatusRpc(session.session_token, orderId, 'entregado');
+      await onRefresh();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handlePay() {
     if (!payingOrder) return;
@@ -114,6 +156,7 @@ export function MeseroView({
       }
       playAlert('ready');
       setPayingOrder(null);
+      setDetailOrderId(null);
       setCashInput('');
       setTransferVerified(false);
       setPayWhole(false);
@@ -128,7 +171,6 @@ export function MeseroView({
   return (
     <div className="flex-1 flex flex-col bg-shalom-surface min-h-0">
       <div className="sticky top-0 z-20 shrink-0">
-        {/* Encabezado oscuro (mockup 2) */}
         <header className="bg-shalom-obsidian text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
@@ -136,34 +178,33 @@ export function MeseroView({
               alt="Shalom"
               className="w-8 h-8 rounded-lg object-cover ring-1 ring-shalom-cyan/50 shrink-0"
             />
-            <h1 className="text-base sm:text-lg font-extrabold truncate">
-              {tab === 'nuevo' ? 'Nuevo pedido' : 'Pedidos activos'}
-            </h1>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate">
+                {tab === 'nuevo' ? 'Nuevo pedido' : 'Pedidos activos'}
+              </h1>
+              <p className="text-[11px] text-shalom-cyan font-medium truncate">
+                Bienvenido, <strong className="text-white">{session.user.name}</strong>
+              </p>
+            </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs font-medium text-shalom-cyan truncate max-w-[100px] sm:max-w-none">
-              {session.user.name}
-            </span>
-            <button
-              type="button"
-              onClick={onLogout}
-              className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"
-              title="Salir"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1 shrink-0"
+            title="Salir"
+          >
+            <LogOut className="w-4 h-4" />
+            <span className="hidden sm:inline">Salir</span>
+          </button>
         </header>
 
-        {/* Tabs superiores */}
+        {/* Tabs siempre visibles (Nuevo pedido intacto) */}
         <div className="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => setTab('nuevo')}
             className={`h-11 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition ${
-              tab === 'nuevo'
-                ? 'bg-shalom-obsidian text-white'
-                : 'bg-slate-100 text-slate-700'
+              tab === 'nuevo' ? 'bg-shalom-obsidian text-white' : 'bg-slate-100 text-slate-700'
             }`}
           >
             <PlusCircle className="w-4 h-4 shrink-0" />
@@ -173,9 +214,7 @@ export function MeseroView({
             type="button"
             onClick={() => setTab('pedidos')}
             className={`h-11 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition ${
-              tab === 'pedidos'
-                ? 'bg-shalom-obsidian text-white'
-                : 'bg-slate-100 text-slate-700'
+              tab === 'pedidos' ? 'bg-shalom-obsidian text-white' : 'bg-slate-100 text-slate-700'
             }`}
           >
             <ClipboardList className="w-4 h-4 shrink-0" />
@@ -203,111 +242,246 @@ export function MeseroView({
             </div>
           )}
 
-          {activeOrders.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500">
-              No hay pedidos activos.
+          {/* Filtros rápidos */}
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ['todas', `Todas (${activeOrders.length})`],
+                ['listas', 'Listas'],
+                ['cobrar', 'Por cobrar'],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setFilter(k)}
+                className={`h-9 px-3.5 rounded-full text-xs font-bold border transition ${
+                  filter === k
+                    ? 'bg-shalom-obsidian text-white border-shalom-obsidian'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {filteredOrders.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+              No hay pedidos en este filtro.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
-              {activeOrders.map((o) => (
-              <div
-                key={o.id}
-                className={`rounded-2xl border p-4 space-y-2.5 ${
-                  o.prep_status === 'listo'
-                    ? 'bg-shalom-lime-soft border-shalom-lime/60'
-                    : o.prep_status === 'en_preparacion'
-                      ? 'bg-shalom-amber-soft border-amber-300'
-                      : 'bg-white border-slate-200'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xl font-black text-shalom-obsidian">{formatFolio(o.folio)}</p>
-                    <p className="text-sm font-bold text-slate-700 break-words">
-                      {serviceLabel(o.service_type, o.table_number)} · {o.customer_name} ·{' '}
-                      {formatTime(o.created_at)}
+              {filteredOrders.map((o) => (
+                <div
+                  key={o.id}
+                  onClick={() => setDetailOrderId(o.id)}
+                  className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 cursor-pointer transition hover:shadow-md ${
+                    o.prep_status === 'listo'
+                      ? 'bg-shalom-lime-soft border-shalom-lime/60'
+                      : o.prep_status === 'en_preparacion'
+                        ? 'bg-shalom-amber-soft border-amber-300'
+                        : 'bg-white border-slate-200'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xl font-black text-shalom-obsidian">
+                        {formatFolio(o.folio)}
+                      </span>
+                      {statusBadge(o.prep_status)}
+                    </div>
+                    <p className="text-sm font-bold text-slate-800 break-words">
+                      {serviceLabel(o.service_type, o.table_number)} · {o.customer_name}
                     </p>
+                    <p className="text-xs text-slate-600">
+                      {o.items.length} platillo(s) ·{' '}
+                      {o.payment_status === 'pagado' ? 'Pagado' : 'Por cobrar'} ·{' '}
+                      <strong>{formatCurrency(o.total_amount)}</strong>
+                    </p>
+                    {o.has_out_of_stock_alert && (
+                      <p className="text-xs font-bold text-red-700 flex items-center gap-1 pt-0.5">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Ingrediente agotado
+                      </p>
+                    )}
                   </div>
-                  <div className="text-right shrink-0">
-                    <span className="text-xs font-extrabold text-shalom-obsidian">
-                      {prepStatusLabel(o.prep_status)}
+
+                  <div className="flex items-center justify-between pt-2 border-t border-black/10">
+                    {o.prep_status === 'listo' ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDeliver(o.id);
+                        }}
+                        className="h-9 px-3.5 rounded-xl bg-shalom-lime text-shalom-dark text-xs font-extrabold flex items-center gap-1"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        Entregar
+                      </button>
+                    ) : o.payment_status === 'pendiente' ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPayingOrder(o);
+                          setPayWhole(false);
+                          setCashInput('');
+                          setTransferVerified(false);
+                        }}
+                        className="h-9 px-3.5 rounded-xl bg-shalom-obsidian text-white text-xs font-bold"
+                      >
+                        Cobrar
+                      </button>
+                    ) : (
+                      <span className="text-xs text-emerald-800 font-bold">Pagado</span>
+                    )}
+                    <span className="text-xs font-semibold text-slate-600">
+                      Ver / Editar · {formatTime(o.created_at)}
                     </span>
-                    <p className="text-base font-black text-shalom-obsidian">
-                      {formatCurrency(o.total_amount)}
-                    </p>
                   </div>
                 </div>
-
-                {o.has_out_of_stock_alert && (
-                  <p className="text-xs font-bold text-red-700 flex items-center gap-1">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    Ingrediente agotado en este pedido
-                  </p>
-                )}
-
-                <div className="text-xs text-slate-700 space-y-0.5">
-                  {o.items.map((item) => (
-                    <p key={item.id}>
-                      <strong>{item.quantity} ×</strong> {item.item_name_snapshot}
-                    </p>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {o.prep_status === 'listo' && (
-                    <button
-                      type="button"
-                      onClick={() => void updateOrderStatusRpc(session.session_token, o.id, 'entregado').then(onRefresh)}
-                      className="h-10 px-3 rounded-xl bg-shalom-lime text-shalom-dark text-xs font-extrabold flex items-center gap-1"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      Entregado
-                    </button>
-                  )}
-                  {o.payment_status === 'pendiente' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPayingOrder(o);
-                        setPayWhole(false);
-                        setCashInput('');
-                        setTransferVerified(false);
-                      }}
-                      className="h-10 px-4 rounded-xl bg-shalom-obsidian text-white text-xs font-bold"
-                    >
-                      Cobrar
-                    </button>
-                  )}
-                  {(o.prep_status === 'en_cola' || o.prep_status === 'en_preparacion') && (
-                    <button
-                      type="button"
-                      onClick={() => setChangeModal({ order: o, mode: 'edit' })}
-                      className="h-10 px-3 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-bold flex items-center gap-1"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      Cambio
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setChangeModal({ order: o, mode: 'cancel' })}
-                    className="h-10 px-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-center gap-1"
-                  >
-                    <XCircle className="w-3.5 h-3.5" />
-                    Cancelar
-                  </button>
-                </div>
-              </div>
               ))}
             </div>
           )}
         </main>
       )}
 
+      {/* Modal detalle de comanda (con todas las opciones) */}
+      {detailOrder && !payingOrder && (
+        <div className="fixed inset-0 z-50 bg-black/55 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col">
+            <div className="shrink-0 bg-shalom-obsidian text-white px-5 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-extrabold">
+                  {formatFolio(detailOrder.folio)} · {detailOrder.customer_name}
+                </h3>
+                <p className="text-xs text-shalom-cyan">
+                  {serviceLabel(detailOrder.service_type, detailOrder.table_number)} ·{' '}
+                  {formatTime(detailOrder.created_at)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailOrderId(null)}
+                className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 safe-pb">
+              <div className="flex items-center justify-between">
+                {statusBadge(detailOrder.prep_status)}
+                <span className="text-xs font-bold text-slate-600">
+                  {detailOrder.payment_status === 'pagado'
+                    ? `Pagado · ${paymentMethodLabel(detailOrder.payment?.method)}`
+                    : 'Pendiente de pago'}
+                </span>
+              </div>
+
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
+                {detailOrder.items.map((item) => (
+                  <div key={item.id} className="p-3.5 flex justify-between gap-2 bg-white text-sm">
+                    <div>
+                      <p className="font-bold text-shalom-obsidian">
+                        {item.quantity} × {item.item_name_snapshot}
+                      </p>
+                      {(item.modifiers_snapshot.length > 0 ||
+                        item.presentations_snapshot.length > 0) && (
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {[
+                            ...item.modifiers_snapshot.map((m) => m.name),
+                            ...item.presentations_snapshot.map((p) => p.label),
+                          ].join(' · ')}
+                        </p>
+                      )}
+                      {item.notes && (
+                        <p className="text-xs text-shalom-orange font-semibold mt-0.5">
+                          Nota: {item.notes}
+                        </p>
+                      )}
+                    </div>
+                    <strong className="shrink-0">{formatCurrency(item.line_total)}</strong>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between font-black text-xl">
+                <span>Total</span>
+                <span>{formatCurrency(detailOrder.total_amount)}</span>
+              </div>
+
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  {detailOrder.prep_status === 'listo' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        await handleDeliver(detailOrder.id);
+                        setDetailOrderId(null);
+                      }}
+                      className="h-11 rounded-xl bg-shalom-lime text-shalom-dark font-extrabold text-sm flex items-center justify-center gap-1"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      Entregado
+                    </button>
+                  )}
+                  {detailOrder.payment_status === 'pendiente' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPayingOrder(detailOrder);
+                        setPayWhole(false);
+                        setCashInput('');
+                        setTransferVerified(false);
+                      }}
+                      className={`${
+                        detailOrder.prep_status === 'listo' ? '' : 'col-span-2'
+                      } h-11 rounded-xl bg-shalom-obsidian text-white font-extrabold text-sm`}
+                    >
+                      Cobrar
+                    </button>
+                  )}
+                </div>
+
+                {detailOrder.prep_status !== 'entregado' &&
+                  detailOrder.prep_status !== 'cancelado' && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {detailOrder.prep_status === 'en_cola' ||
+                      detailOrder.prep_status === 'en_preparacion' ? (
+                        <button
+                          type="button"
+                          onClick={() => setChangeModal({ order: detailOrder, mode: 'edit' })}
+                          className="h-10 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs"
+                        >
+                          Solicitar cambio
+                        </button>
+                      ) : (
+                        <div />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setChangeModal({ order: detailOrder, mode: 'cancel' })}
+                        className="h-10 rounded-xl bg-red-50 border border-red-200 text-red-700 font-bold text-xs"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modal de cobro rápido */}
       {payingOrder && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/55 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-2xl safe-pb">
             <h3 className="text-xl font-black text-shalom-obsidian">
               Cobrar {formatFolio(payingOrder.folio)}
             </h3>
@@ -386,7 +560,7 @@ export function MeseroView({
                   type="checkbox"
                   checked={transferVerified}
                   onChange={(e) => setTransferVerified(e.target.checked)}
-                  className="w-5 h-5"
+                  className="w-5 h-5 accent-shalom-cyan"
                 />
                 Verifiqué la transferencia
               </label>
@@ -422,7 +596,10 @@ export function MeseroView({
           sessionToken={session.session_token}
           order={changeModal.order}
           mode={changeModal.mode}
-          onChanged={onRefresh}
+          onChanged={async () => {
+            setDetailOrderId(null);
+            await onRefresh();
+          }}
           onClose={() => setChangeModal(null)}
         />
       )}

@@ -228,3 +228,21 @@ export interface DraftOrderItem {
   presentation_option_ids: Record<string, string>; // group_id -> option_id
   notes: string;
 }
+
+export interface InventoryItem {
+  id: string;
+  category: string;
+  name: string;
+  unit: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface InventoryDailyRecord {
+  id: string;
+  inventory_date: string;
+  item_id: string;
+  opening_qty: number | null;
+  closing_qty: number | null;
+  updated_at: string;
+}

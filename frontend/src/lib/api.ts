@@ -557,3 +557,53 @@ export async function adminDeletePresentationOptionRpc(
   });
   if (error) throw new Error(error.message);
 }
+
+export async function fetchInventory(date: string): Promise<{
+  items: import('../types/domain').InventoryItem[];
+  records: import('../types/domain').InventoryDailyRecord[];
+}> {
+  const client = requireClient();
+  const [itemsRes, recRes] = await Promise.all([
+    client
+      .from('inventory_items')
+      .select('*')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .order('name', { ascending: true }),
+    client
+      .from('inventory_daily_records')
+      .select('*')
+      .eq('inventory_date', date),
+  ]);
+
+  const err = itemsRes.error || recRes.error;
+  if (err) throw new Error(err.message);
+
+  const records = (recRes.data || []).map((r) => ({
+    ...r,
+    opening_qty: r.opening_qty === null ? null : Number(r.opening_qty),
+    closing_qty: r.closing_qty === null ? null : Number(r.closing_qty),
+  }));
+
+  return {
+    items: (itemsRes.data || []) as import('../types/domain').InventoryItem[],
+    records: records as import('../types/domain').InventoryDailyRecord[],
+  };
+}
+
+export async function saveInventoryEntriesRpc(params: {
+  sessionToken: string;
+  date: string;
+  mode: 'opening' | 'closing';
+  entries: Array<{ item_id: string; qty: string }>;
+}) {
+  const client = requireClient();
+  const { data, error } = await client.rpc('save_inventory_entries', {
+    p_session_token: params.sessionToken,
+    p_date: params.date,
+    p_mode: params.mode,
+    p_entries: params.entries,
+  });
+  if (error) throw new Error(error.message);
+  return data as { date: string; mode: string; saved_count: number };
+}
