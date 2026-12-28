@@ -1,8 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Delete, LogIn } from 'lucide-react';
+import { generateUuid } from '../lib/format';
 import { unlockAudio, playAlert } from '../lib/sound';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { StaffSession } from '../types/domain';
+
+const DEVICE_ID_KEY = 'shalom_device_id_v1';
+
+function getOrCreateDeviceId(): string {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (!id) {
+      id = generateUuid();
+      localStorage.setItem(DEVICE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'default';
+  }
+}
 
 interface PinLoginProps {
   onLogin: (session: StaffSession) => void;
@@ -40,7 +56,10 @@ export function PinLogin({ onLogin }: PinLoginProps) {
     setLoading(true);
     setError(null);
     try {
-      const { data, error: rpcError } = await supabase.rpc('login_with_pin', { p_pin: pin });
+      const { data, error: rpcError } = await supabase.rpc('login_with_pin', {
+        p_pin: pin,
+        p_device_id: getOrCreateDeviceId(),
+      });
       if (rpcError) throw new Error(rpcError.message);
       playAlert('new_order');
       onLogin(data as StaffSession);
