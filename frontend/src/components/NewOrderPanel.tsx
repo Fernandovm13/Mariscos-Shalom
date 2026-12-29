@@ -28,7 +28,7 @@ interface NewOrderPanelProps {
   openAccounts: OpenAccount[];
   locationId?: string | null;
   defaultServiceType?: ServiceType;
-  onOrderCreated: (folio: number) => Promise<void>;
+  onOrderCreated: (folio: number, orderId?: string) => Promise<void>;
   onCancel?: () => void;
 }
 
@@ -343,7 +343,7 @@ export function NewOrderPanel({
       setSearchQuery('');
       setStep(1);
       requestIdRef.current = generateUuid();
-      await onOrderCreated(res.folio);
+      await onOrderCreated(res.folio, res.order_id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo enviar el pedido.');
       playAlert('warning');

@@ -32,17 +32,9 @@ backend/
    - `Project URL` → úsalo como `VITE_SUPABASE_URL` en `frontend/.env`
    - `anon public key` → úsalo como `VITE_SUPABASE_ANON_KEY` en `frontend/.env`
 
-## Usuarios de prueba (`seed.sql`)
+## Usuarios y PINs
 
-| Nombre | Rol | PIN |
-|---|---|---|
-| Admin General | `admin` | `9999` |
-| Barra / Cajera | `barra` | `1234` |
-| Mesero | `mesero` | `2222` |
-| Cocina 1 | `cocina` | `3333` |
-| Cocina 2 | `cocina` | `4444` |
-
-> **Cambia estos PINs** antes de usar el sistema con clientes reales.
+Los usuarios y PINs se administran directamente en la tabla `public.staff_users` de Supabase (cifrados con `bcrypt` vía `pgcrypto`). Por seguridad, no se guardan PINs reales en el repositorio.
 
 ## Garantías de negocio implementadas en PostgreSQL
 

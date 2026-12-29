@@ -5,6 +5,7 @@ import {
   ClipboardList,
   LogOut,
   PlusCircle,
+  Printer,
   Receipt,
   X,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import { playAlert } from '../lib/sound';
 import { CashCutModal } from './CashCutModal';
 import { NewOrderPanel } from './NewOrderPanel';
 import { OrderChangeModal } from './OrderChangeModal';
+import { TicketPrintModal } from './TicketPrintModal';
 import type {
   CatalogBundle,
   LocationInfo,
@@ -56,7 +58,14 @@ export function MeseroView({
   const [tab, setTab] = useState<'nuevo' | 'pedidos'>('nuevo');
   const [filter, setFilter] = useState<'todas' | 'listas' | 'cobrar'>('todas');
   const [showCashCut, setShowCashCut] = useState(false);
+  const [printRequest, setPrintRequest] = useState<{
+    orderId: string;
+    mode: 'cliente' | 'cocina';
+    autoHint?: boolean;
+  } | null>(null);
   const canViewCashCut = Boolean(activeLocation?.is_express);
+  const canPrintTickets = Boolean(activeLocation?.is_express);
+  const printOrder = printRequest ? orders.find((o) => o.id === printRequest.orderId) || null : null;
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
   const [payingOrder, setPayingOrder] = useState<OrderFull | null>(null);
   const [payWhole, setPayWhole] = useState(false);
@@ -252,8 +261,12 @@ export function MeseroView({
             openAccounts={openAccounts}
             locationId={activeLocation?.id}
             defaultServiceType={activeLocation?.is_express ? 'para_llevar' : 'comer_aqui'}
-            onOrderCreated={async () => {
+            onOrderCreated={async (_folio, orderId) => {
               await onRefresh();
+              if (canPrintTickets && orderId) {
+                setTab('pedidos');
+                setPrintRequest({ orderId, mode: 'cocina', autoHint: true });
+              }
             }}
           />
         </div>
@@ -330,39 +343,55 @@ export function MeseroView({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-black/10">
-                    {o.prep_status === 'listo' ? (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleDeliver(o.id);
-                        }}
-                        className="h-9 px-3.5 rounded-xl bg-shalom-lime text-shalom-dark text-xs font-extrabold flex items-center gap-1"
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        Entregar
-                      </button>
-                    ) : o.payment_status === 'pendiente' ? (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPayingOrder(o);
-                          setPayWhole(false);
-                          setCashInput('');
-                          setTransferVerified(false);
-                        }}
-                        className="h-9 px-3.5 rounded-xl bg-shalom-obsidian text-white text-xs font-bold"
-                      >
-                        Cobrar
-                      </button>
-                    ) : (
-                      <span className="text-xs text-emerald-800 font-bold">Pagado</span>
-                    )}
-                    <span className="text-xs font-semibold text-slate-600">
-                      Ver / Editar · {formatTime(o.created_at)}
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-black/10">
+                    <div className="flex items-center gap-1.5">
+                      {o.prep_status === 'listo' ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDeliver(o.id);
+                          }}
+                          className="h-9 px-3 rounded-xl bg-shalom-lime text-shalom-dark text-xs font-extrabold flex items-center gap-1"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          Entregar
+                        </button>
+                      ) : o.payment_status === 'pendiente' ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPayingOrder(o);
+                            setPayWhole(false);
+                            setCashInput('');
+                            setTransferVerified(false);
+                          }}
+                          className="h-9 px-3 rounded-xl bg-shalom-obsidian text-white text-xs font-bold"
+                        >
+                          Cobrar
+                        </button>
+                      ) : (
+                        <span className="text-xs text-emerald-800 font-bold">Pagado</span>
+                      )}
+                      {canPrintTickets && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPrintRequest({ orderId: o.id, mode: 'cliente' });
+                          }}
+                          className="h-9 px-2.5 rounded-xl bg-sky-50 border border-shalom-cyan text-shalom-obsidian text-xs font-bold flex items-center gap-1"
+                          title="Imprimir ticket"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-shalom-cyan-dark" />
+                          Ticket
+                        </button>
+                      )}
+                    </div>
+                    <span className="text-xs font-semibold text-slate-600 shrink-0">
+                      Ver · {formatTime(o.created_at)}
                     </span>
                   </div>
                 </div>
@@ -470,6 +499,17 @@ export function MeseroView({
                     </button>
                   )}
                 </div>
+
+                {canPrintTickets && (
+                  <button
+                    type="button"
+                    onClick={() => setPrintRequest({ orderId: detailOrder.id, mode: 'cliente' })}
+                    className="w-full h-11 rounded-xl bg-sky-50 border border-shalom-cyan text-shalom-obsidian font-extrabold text-sm flex items-center justify-center gap-1.5"
+                  >
+                    <Printer className="w-4 h-4 text-shalom-cyan-dark" />
+                    Imprimir ticket (58 mm)
+                  </button>
+                )}
 
                 {detailOrder.prep_status !== 'entregado' &&
                   detailOrder.prep_status !== 'cancelado' && (
@@ -620,6 +660,19 @@ export function MeseroView({
           locationId={activeLocation?.id}
           locationName={activeLocation?.name}
           onClose={() => setShowCashCut(false)}
+        />
+      )}
+
+      {printOrder && printRequest && canPrintTickets && (
+        <TicketPrintModal
+          order={printOrder}
+          allOrders={orders}
+          locationName={activeLocation?.name || '5ta Poniente'}
+          staffName={session.user.name}
+          allowKitchenMode={true}
+          initialMode={printRequest.mode}
+          autoHintKitchen={printRequest.autoHint}
+          onClose={() => setPrintRequest(null)}
         />
       )}
 

@@ -22,3 +22,75 @@
 .safe-pb-lg {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
+
+/* Estilos de vista previa e impresión térmica 58 mm */
+.thermal-receipt-paper {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Courier New', monospace;
+  width: 276px;
+  background: #fdfdfb;
+  color: #111111;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.18);
+}
+
+.thermal-edge-top,
+.thermal-edge-bottom {
+  height: 9px;
+  width: 100%;
+  background-size: 14px 9px;
+  background-repeat: repeat-x;
+}
+
+.thermal-edge-top {
+  background-image:
+    linear-gradient(135deg, transparent 50%, #fdfdfb 50%),
+    linear-gradient(225deg, transparent 50%, #fdfdfb 50%);
+}
+
+.thermal-edge-bottom {
+  background-image:
+    linear-gradient(45deg, transparent 50%, #fdfdfb 50%),
+    linear-gradient(315deg, transparent 50%, #fdfdfb 50%);
+  transform: rotate(180deg);
+}
+
+.thermal-logo-bw {
+  filter: grayscale(100%) contrast(210%) brightness(1.05);
+  mix-blend-mode: multiply;
+}
+
+@media print {
+  @page {
+    size: 58mm auto;
+    margin: 0;
+  }
+
+  html,
+  body {
+    width: 58mm !important;
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #thermal-print-area,
+  #thermal-print-area * {
+    visibility: visible !important;
+  }
+
+  #thermal-print-area {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 54mm !important;
+    margin: 0 !important;
+    padding: 2mm 2mm 4mm 2mm !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}

@@ -6,6 +6,7 @@ import {
   LogOut,
   MoreHorizontal,
   Plus,
+  Printer,
   Receipt,
   Settings,
   X,
@@ -31,6 +32,7 @@ import { InventoryModal } from './InventoryModal';
 import { MenuAdminModal } from './MenuAdminModal';
 import { NewOrderPanel } from './NewOrderPanel';
 import { OrderChangeModal } from './OrderChangeModal';
+import { TicketPrintModal } from './TicketPrintModal';
 import type {
   CatalogBundle,
   LocationInfo,
@@ -73,6 +75,7 @@ export function BarraView({
   const [showMenuAdmin, setShowMenuAdmin] = useState(false);
   const [showIngredients, setShowIngredients] = useState(false);
   const [showPayModal, setShowPayModal] = useState(false);
+  const [printOrder, setPrintOrder] = useState<OrderFull | null>(null);
   const [changeModal, setChangeModal] = useState<{ order: OrderFull; mode: 'edit' | 'cancel' } | null>(null);
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
@@ -584,6 +587,15 @@ export function BarraView({
                   </div>
                 ) : null}
 
+                <button
+                  type="button"
+                  onClick={() => setPrintOrder(selectedOrder)}
+                  className="h-14 px-4 rounded-2xl bg-sky-50 hover:bg-sky-100 border border-shalom-cyan text-shalom-obsidian text-sm sm:text-base font-extrabold flex items-center justify-center gap-1.5"
+                >
+                  <Printer className="w-5 h-5 text-shalom-cyan-dark" />
+                  <span>Imprimir ticket</span>
+                </button>
+
                 {selectedOrder.prep_status === 'listo' && (
                   <button
                     type="button"
@@ -806,6 +818,18 @@ export function BarraView({
           locationName={activeLocation?.name}
           onChanged={onRefresh}
           onClose={() => setShowIngredients(false)}
+        />
+      )}
+
+      {printOrder && (
+        <TicketPrintModal
+          order={printOrder}
+          allOrders={orders}
+          locationName={activeLocation?.name || 'Matriz'}
+          staffName={session.user.name}
+          allowKitchenMode={false}
+          initialMode="cliente"
+          onClose={() => setPrintOrder(null)}
         />
       )}
 

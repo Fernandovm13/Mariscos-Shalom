@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, LogOut } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, LogOut, MapPin } from 'lucide-react';
 import {
   acceptNextOrderRpc,
   confirmOrderChangeRpc,
@@ -36,6 +36,9 @@ export function CocinaView({
 }: CocinaViewProps) {
   const [busy, setBusy] = useState(false);
   const [showIngredients, setShowIngredients] = useState(false);
+  const [selectedLocId, setSelectedLocId] = useState<string>(
+    activeLocation?.id || session.user.current_location_id || '',
+  );
   const [msg, setMsg] = useState<string | null>(null);
 
   const myActiveOrder = kitchenOrders.find(
@@ -51,37 +54,39 @@ export function CocinaView({
   const primaryOrder: KitchenOrder | null = myActiveOrder || nextInQueue;
   const outCount = catalog?.ingredients.filter((i) => !i.is_available).length || 0;
 
-  async function handleToggleShift() {
-    setBusy(true);
-    setMsg(null);
-    try {
-      const res = await setCookShiftRpc(
-        session.session_token,
-        !session.user.on_shift,
-        activeLocation?.id,
-      );
-      onShiftChanged(res.on_shift, res.location_id);
-      await onRefresh();
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Error al cambiar turno.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSwitchLocation(nextLocId: string) {
-    if (myActiveOrder) {
-      setMsg('Termina y marca como Lista tu comanda actual antes de cambiar de sucursal.');
+  async function handleStartShift() {
+    const locId = selectedLocId || activeLocation?.id || locations[0]?.id;
+    if (!locId) {
+      setMsg('Selecciona una sucursal antes de iniciar tu turno.');
       return;
     }
     setBusy(true);
     setMsg(null);
     try {
-      const res = await setCookShiftRpc(session.session_token, session.user.on_shift, nextLocId);
-      onShiftChanged(res.on_shift, nextLocId);
+      const res = await setCookShiftRpc(session.session_token, true, locId);
+      onShiftChanged(res.on_shift, res.location_id || locId);
       await onRefresh();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'No se pudo cambiar de sucursal.');
+      setMsg(e instanceof Error ? e.message : 'Error al iniciar turno.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleEndShift() {
+    if (myActiveOrder) {
+      setMsg('Marca como Lista tu comanda actual antes de terminar el turno.');
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await setCookShiftRpc(session.session_token, false, activeLocation?.id);
+      onShiftChanged(res.on_shift, res.location_id);
+      setSelectedLocId(activeLocation?.id || '');
+      await onRefresh();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Error al terminar turno.');
     } finally {
       setBusy(false);
     }
@@ -132,9 +137,116 @@ export function CocinaView({
     }
   }
 
+  // Pantalla de inicio de turno: elegir sucursal antes de ver/aceptar comandas
+  if (!session.user.on_shift) {
+    const chosenId = selectedLocId || activeLocation?.id || locations[0]?.id || '';
+    const chosenLoc = locations.find((l) => l.id === chosenId) || activeLocation;
+
+    return (
+      <div className="flex-1 flex flex-col bg-shalom-surface min-h-0">
+        <header className="sticky top-0 z-20 shrink-0 bg-shalom-obsidian text-white px-3 sm:px-4 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo-shalom.jpg"
+              alt="Shalom"
+              className="w-9 h-9 rounded-lg object-cover ring-1 ring-shalom-cyan/50 shrink-0"
+            />
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold leading-tight truncate">
+                Cocina · barra fría
+              </h1>
+              <p className="text-[11px] text-shalom-cyan font-medium truncate">
+                Bienvenido, <strong className="text-white">{session.user.name}</strong>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center gap-1 shrink-0"
+            title="Salir"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Salir</span>
+          </button>
+        </header>
+
+        <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+          <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-lg p-6 space-y-5">
+            <div className="text-center space-y-1">
+              <div className="mx-auto w-12 h-12 rounded-2xl bg-sky-50 border border-shalom-cyan/40 flex items-center justify-center text-shalom-cyan-dark">
+                <MapPin className="w-6 h-6" />
+              </div>
+              <h2 className="text-2xl font-black text-shalom-obsidian pt-1">
+                ¿Dónde trabajas hoy?
+              </h2>
+              <p className="text-sm text-slate-500">
+                Elige tu sucursal antes de iniciar turno.
+              </p>
+            </div>
+
+            {msg && (
+              <div className="rounded-xl bg-red-50 border border-red-300 text-red-800 px-3.5 py-2.5 text-sm font-semibold text-center">
+                {msg}
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              {locations.map((loc) => {
+                const selected = chosenId === loc.id;
+                return (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setSelectedLocId(loc.id)}
+                    className={`w-full h-16 px-4 rounded-2xl border-2 text-left flex items-center justify-between transition active:scale-[0.99] ${
+                      selected
+                        ? 'bg-shalom-obsidian border-shalom-obsidian text-white shadow-md'
+                        : 'bg-shalom-surface border-slate-200 text-shalom-obsidian hover:border-shalom-cyan'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-lg font-extrabold leading-tight">{loc.name}</p>
+                      <p
+                        className={`text-xs font-medium ${
+                          selected ? 'text-shalom-cyan' : 'text-slate-500'
+                        }`}
+                      >
+                        {loc.is_express ? 'Puesto express' : 'Sucursal principal'}
+                      </p>
+                    </div>
+                    <span
+                      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                        selected ? 'border-shalom-cyan bg-shalom-cyan' : 'border-slate-300'
+                      }`}
+                    >
+                      {selected && <span className="w-2 h-2 rounded-full bg-shalom-obsidian" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              disabled={busy || !chosenId}
+              onClick={() => void handleStartShift()}
+              className="w-full h-14 rounded-2xl bg-shalom-lime hover:brightness-95 disabled:bg-slate-300 text-shalom-dark text-lg font-black shadow-sm active:scale-[0.98] transition"
+            >
+              {busy
+                ? 'Iniciando turno...'
+                : `Iniciar turno en ${chosenLoc?.name || 'sucursal'}`}
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 flex flex-col bg-shalom-surface min-h-0">
-      {/* Encabezado limpio con Agotados, Turno y Salir */}
+      {/* Encabezado limpio sin switch de sucursal mientras trabaja */}
       <header className="sticky top-0 z-20 shrink-0 bg-shalom-obsidian text-white px-3 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
@@ -153,26 +265,7 @@ export function CocinaView({
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
-          {locations.length > 1 && (
-            <div className="flex rounded-xl bg-white/10 p-0.5 border border-white/15">
-              {locations.map((loc) => (
-                <button
-                  key={loc.id}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleSwitchLocation(loc.id)}
-                  className={`h-8 px-2.5 rounded-lg text-[11px] font-extrabold transition ${
-                    activeLocation?.id === loc.id
-                      ? 'bg-shalom-cyan text-shalom-dark'
-                      : 'text-white/80 hover:text-white'
-                  }`}
-                >
-                  {loc.name}
-                </button>
-              ))}
-            </div>
-          )}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setShowIngredients(true)}
@@ -187,14 +280,10 @@ export function CocinaView({
           <button
             type="button"
             disabled={busy}
-            onClick={() => void handleToggleShift()}
-            className={`h-9 px-3 rounded-xl text-xs font-extrabold transition ${
-              session.user.on_shift
-                ? 'bg-shalom-lime text-shalom-dark'
-                : 'bg-white/15 text-white border border-white/20'
-            }`}
+            onClick={() => void handleEndShift()}
+            className="h-9 px-3 rounded-xl text-xs font-extrabold bg-white/15 hover:bg-white/25 text-white border border-white/20 transition"
           >
-            {session.user.on_shift ? 'En turno' : 'Fuera'}
+            Terminar turno
           </button>
           <button
             type="button"
@@ -212,13 +301,6 @@ export function CocinaView({
         {msg && (
           <div className="rounded-2xl bg-red-50 border border-red-300 text-red-800 px-4 py-2.5 text-sm font-bold">
             {msg}
-          </div>
-        )}
-
-        {!session.user.on_shift && (
-          <div className="rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 text-sm font-semibold">
-            Estás fuera de turno. Activa <span className="font-bold">En turno</span> arriba para
-            aceptar comandas.
           </div>
         )}
 
