@@ -269,7 +269,7 @@ export function BarraView({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {locations.length > 1 && (
+          {session.user.role === 'admin' && locations.length > 1 && (
             <div className="flex rounded-xl bg-white/10 p-0.5 border border-white/15">
               {locations.map((loc) => (
                 <button
