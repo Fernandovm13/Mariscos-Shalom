@@ -12,6 +12,7 @@ import {
 import {
   payAccountRpc,
   recordPaymentRpc,
+  setStaffShiftRpc,
   updateOrderStatusRpc,
 } from '../lib/api';
 import {
@@ -23,6 +24,7 @@ import {
   serviceLabel,
 } from '../lib/format';
 import { playAlert } from '../lib/sound';
+import { BranchShiftSelector } from './BranchShiftSelector';
 import { CashCutModal } from './CashCutModal';
 import { NewOrderPanel } from './NewOrderPanel';
 import { OrderChangeModal } from './OrderChangeModal';
@@ -38,20 +40,24 @@ import type {
 
 interface MeseroViewProps {
   session: StaffSession;
+  locations: LocationInfo[];
   activeLocation: LocationInfo | null;
   catalog: CatalogBundle | null;
   orders: OrderFull[];
   openAccounts: OpenAccount[];
+  onShiftChanged: (onShift: boolean, locationId?: string) => void;
   onRefresh: () => Promise<void>;
   onLogout: () => void;
 }
 
 export function MeseroView({
   session,
+  locations,
   activeLocation,
   catalog,
   orders,
   openAccounts,
+  onShiftChanged,
   onRefresh,
   onLogout,
 }: MeseroViewProps) {
@@ -63,6 +69,7 @@ export function MeseroView({
     mode: 'cliente' | 'cocina';
     autoHint?: boolean;
   } | null>(null);
+  const canPickShift = session.user.name.trim().toLowerCase() === 'alo';
   const canViewCashCut = Boolean(activeLocation?.is_express);
   const canPrintTickets = Boolean(activeLocation?.is_express);
   const printOrder = printRequest ? orders.find((o) => o.id === printRequest.orderId) || null : null;
@@ -184,6 +191,49 @@ export function MeseroView({
     }
   }
 
+  async function handleStartShift(locationId: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await setStaffShiftRpc(session.session_token, true, locationId);
+      onShiftChanged(res.on_shift, res.location_id || locationId);
+      await onRefresh();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Error al iniciar turno.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleEndShift() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await setStaffShiftRpc(session.session_token, false, activeLocation?.id);
+      onShiftChanged(res.on_shift, res.location_id || activeLocation?.id);
+      await onRefresh();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Error al terminar turno.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (canPickShift && !session.user.on_shift) {
+    return (
+      <BranchShiftSelector
+        title="Mesero"
+        session={session}
+        locations={locations}
+        activeLocation={activeLocation}
+        busy={busy}
+        error={msg}
+        onConfirm={(locId) => void handleStartShift(locId)}
+        onLogout={onLogout}
+      />
+    );
+  }
+
   return (
     <div className="flex-1 flex flex-col bg-shalom-surface min-h-0">
       <div className="sticky top-0 z-20 shrink-0">
@@ -214,6 +264,18 @@ export function MeseroView({
               >
                 <Receipt className="w-4 h-4 text-shalom-cyan" />
                 <span className="hidden sm:inline">Corte</span>
+              </button>
+            )}
+            {canPickShift && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleEndShift()}
+                className="h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold"
+                title="Terminar turno y cambiar sucursal"
+              >
+                <span className="hidden sm:inline">Terminar turno</span>
+                <span className="sm:hidden">Turno</span>
               </button>
             )}
             <button

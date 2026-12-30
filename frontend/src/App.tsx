@@ -129,10 +129,12 @@ export function App() {
           ) : session.user.role === 'mesero' ? (
             <MeseroView
               session={session}
+              locations={locations}
               activeLocation={activeLocation}
               catalog={catalog}
               orders={orders}
               openAccounts={openAccounts}
+              onShiftChanged={handleShiftChanged}
               onRefresh={refreshAll}
               onLogout={() => void handleLogout()}
             />
@@ -141,10 +143,10 @@ export function App() {
               session={session}
               locations={locations}
               activeLocation={activeLocation}
-              onSelectLocation={(locId) => setActiveLocationId(locId)}
               catalog={catalog}
               orders={orders}
               openAccounts={openAccounts}
+              onShiftChanged={handleShiftChanged}
               onRefresh={refreshAll}
               onLogout={() => void handleLogout()}
             />

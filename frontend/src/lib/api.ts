@@ -269,6 +269,23 @@ export async function setCookShiftRpc(sessionToken: string, onShift: boolean, lo
   return data as { on_shift: boolean; location_id?: string; released_orders: number };
 }
 
+export async function setStaffShiftRpc(sessionToken: string, onShift: boolean, locationId?: string | null) {
+  const client = requireClient();
+  const { data, error } = await client.rpc('set_staff_shift', {
+    p_session_token: sessionToken,
+    p_on_shift: onShift,
+    p_location_id: locationId || null,
+  });
+  if (error) {
+    // Fallback local si aún no se ha ejecutado 008_staff_shift.sql en Supabase
+    if (error.message.toLowerCase().includes('could not find the function')) {
+      return { on_shift: onShift, location_id: locationId || undefined };
+    }
+    throw new Error(error.message);
+  }
+  return data as { on_shift: boolean; location_id?: string };
+}
+
 export async function updateOrderStatusRpc(
   sessionToken: string,
   orderId: string,

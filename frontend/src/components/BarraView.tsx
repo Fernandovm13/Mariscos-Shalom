@@ -14,6 +14,7 @@ import {
 import {
   payAccountRpc,
   recordPaymentRpc,
+  setStaffShiftRpc,
   updateOrderStatusRpc,
 } from '../lib/api';
 import {
@@ -26,6 +27,7 @@ import {
   serviceLabel,
 } from '../lib/format';
 import { playAlert } from '../lib/sound';
+import { BranchShiftSelector } from './BranchShiftSelector';
 import { CashCutModal } from './CashCutModal';
 import { IngredientsModal } from './IngredientsModal';
 import { InventoryModal } from './InventoryModal';
@@ -46,10 +48,10 @@ interface BarraViewProps {
   session: StaffSession;
   locations: LocationInfo[];
   activeLocation: LocationInfo | null;
-  onSelectLocation: (locationId: string) => void;
   catalog: CatalogBundle | null;
   orders: OrderFull[];
   openAccounts: OpenAccount[];
+  onShiftChanged: (onShift: boolean, locationId?: string) => void;
   onRefresh: () => Promise<void>;
   onLogout: () => void;
 }
@@ -58,10 +60,10 @@ export function BarraView({
   session,
   locations,
   activeLocation,
-  onSelectLocation,
   catalog,
   orders,
   openAccounts,
+  onShiftChanged,
   onRefresh,
   onLogout,
 }: BarraViewProps) {
@@ -247,6 +249,49 @@ export function BarraView({
     }
   }
 
+  async function handleStartShift(locationId: string) {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await setStaffShiftRpc(session.session_token, true, locationId);
+      onShiftChanged(res.on_shift, res.location_id || locationId);
+      await onRefresh();
+    } catch (e) {
+      setFeedback({ type: 'err', text: e instanceof Error ? e.message : 'Error al iniciar turno.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleEndShift() {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await setStaffShiftRpc(session.session_token, false, activeLocation?.id);
+      onShiftChanged(res.on_shift, res.location_id || activeLocation?.id);
+      await onRefresh();
+    } catch (e) {
+      setFeedback({ type: 'err', text: e instanceof Error ? e.message : 'Error al terminar turno.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!session.user.on_shift) {
+    return (
+      <BranchShiftSelector
+        title="Barra y caja"
+        session={session}
+        locations={locations}
+        activeLocation={activeLocation}
+        busy={busy}
+        error={feedback?.type === 'err' ? feedback.text : null}
+        onConfirm={(locId) => void handleStartShift(locId)}
+        onLogout={onLogout}
+      />
+    );
+  }
+
   return (
     <div className="flex-1 flex flex-col bg-shalom-surface min-h-0">
       {/* Encabezado único y ordenado con todas las acciones */}
@@ -269,24 +314,6 @@ export function BarraView({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {session.user.role === 'admin' && locations.length > 1 && (
-            <div className="flex rounded-xl bg-white/10 p-0.5 border border-white/15">
-              {locations.map((loc) => (
-                <button
-                  key={loc.id}
-                  type="button"
-                  onClick={() => onSelectLocation(loc.id)}
-                  className={`h-8 px-2.5 rounded-lg text-[11px] font-extrabold transition ${
-                    activeLocation?.id === loc.id
-                      ? 'bg-shalom-cyan text-shalom-dark'
-                      : 'text-white/80 hover:text-white'
-                  }`}
-                >
-                  {loc.name}
-                </button>
-              ))}
-            </div>
-          )}
           <button
             type="button"
             onClick={() => setShowInventory(true)}
@@ -333,6 +360,15 @@ export function BarraView({
           >
             <Plus className="w-4 h-4" />
             <span>Nuevo pedido</span>
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleEndShift()}
+            className="h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold"
+            title="Terminar turno y cambiar sucursal"
+          >
+            Terminar turno
           </button>
           <button
             type="button"
