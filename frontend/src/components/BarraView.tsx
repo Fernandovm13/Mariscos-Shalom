@@ -124,8 +124,13 @@ export function BarraView({
 
   const outOfStock = catalog?.ingredients.filter((i) => !i.is_available) || [];
   const outOfStockAguas = useMemo(() => {
-    const agua = catalog?.items.find((i) => i.name.toLowerCase().includes('agua'));
-    const grp = agua?.presentation_groups.find((g) => g.name.toLowerCase().includes('sabor'));
+    const agua = catalog?.items.find((i) => {
+      const n = i.name.toLowerCase();
+      return n.includes('agua fresca') || n.includes('aguas frescas') || (n.includes('agua') && !n.includes('aguachile'));
+    });
+    const grp =
+      agua?.presentation_groups.find((g) => g.name.toLowerCase().includes('sabor')) ||
+      agua?.presentation_groups[0];
     return grp?.options.filter((o) => !o.is_active).map((o) => `Agua de ${o.label}`) || [];
   }, [catalog]);
   const outCount = outOfStock.length + outOfStockAguas.length;

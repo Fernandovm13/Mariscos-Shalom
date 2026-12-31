@@ -50,7 +50,10 @@ export function MenuAdminModal({
   const [newIngredient, setNewIngredient] = useState('');
   const [newFlavor, setNewFlavor] = useState('');
 
-  const aguasItem = catalog.items.find((i) => i.name.toLowerCase().includes('agua fresca'));
+  const aguasItem = catalog.items.find((i) => {
+    const n = i.name.toLowerCase();
+    return n.includes('agua fresca') || n.includes('aguas frescas') || (n.includes('agua') && !n.includes('aguachile'));
+  });
   const aguasGroup =
     aguasItem?.presentation_groups.find((g) => g.name.toLowerCase().includes('sabor')) ||
     aguasItem?.presentation_groups[0] ||
