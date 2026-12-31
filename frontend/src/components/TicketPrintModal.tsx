@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Printer, X } from 'lucide-react';
 import {
   formatCurrency,
@@ -65,114 +66,8 @@ export function TicketPrintModal({
     window.print();
   }
 
-  return (
-    <div className="fixed inset-0 z-[60] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-slate-200 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col">
-        {/* Header */}
-        <div className="shrink-0 bg-shalom-obsidian text-white px-5 py-3.5 flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-base font-extrabold">
-              {mode === 'cocina' ? 'Comanda de cocina · 58 mm' : 'Ticket de cliente · 58 mm'}
-            </h3>
-            <p className="text-[11px] text-shalom-cyan">
-              {locationName} · Lista para impresora Bluetooth / RawBT
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Aviso automático tras enviar pedido en 5ta Poniente */}
-        {autoHintKitchen && mode === 'cocina' && (
-          <div className="shrink-0 bg-shalom-lime-soft border-b border-shalom-lime/60 px-4 py-2 text-xs font-extrabold text-emerald-950 text-center">
-            Pedido enviado. Toca <strong>Imprimir comanda</strong> para entregarla en cocina.
-          </div>
-        )}
-
-        {/* Selector Comanda Cocina / Ticket Cliente (solo 5ta Poniente) */}
-        {allowKitchenMode && (
-          <div className="shrink-0 px-4 py-2 bg-shalom-surface border-b border-slate-200 grid grid-cols-2 gap-1.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setMode('cocina')}
-              className={`h-9 rounded-xl font-extrabold border transition ${
-                mode === 'cocina'
-                  ? 'bg-shalom-obsidian text-white border-shalom-obsidian'
-                  : 'bg-white border-slate-300 text-slate-600'
-              }`}
-            >
-              Comanda Cocina
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('cliente')}
-              className={`h-9 rounded-xl font-extrabold border transition ${
-                mode === 'cliente'
-                  ? 'bg-shalom-obsidian text-white border-shalom-obsidian'
-                  : 'bg-white border-slate-300 text-slate-600'
-              }`}
-            >
-              Ticket Cliente
-            </button>
-          </div>
-        )}
-
-        {/* Controles del Ticket Cliente */}
-        {mode === 'cliente' && (
-          <div className="shrink-0 px-4 py-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-            {sameAccountOrders.length > 1 ? (
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => setWholeAccount(false)}
-                  className={`px-2.5 py-1 rounded-lg font-bold border ${
-                    !wholeAccount
-                      ? 'bg-shalom-obsidian text-white border-shalom-obsidian'
-                      : 'border-slate-300 text-slate-600'
-                  }`}
-                >
-                  Solo {formatFolio(order.folio)}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWholeAccount(true)}
-                  className={`px-2.5 py-1 rounded-lg font-bold border ${
-                    wholeAccount
-                      ? 'bg-shalom-obsidian text-white border-shalom-obsidian'
-                      : 'border-slate-300 text-slate-600'
-                  }`}
-                >
-                  Cuenta ({sameAccountOrders.length})
-                </button>
-              </div>
-            ) : (
-              <span className="font-semibold text-slate-500">Ancho útil: 48 mm</span>
-            )}
-            <label className="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={thermalBw}
-                onChange={(e) => setThermalBw(e.target.checked)}
-                className="accent-shalom-obsidian"
-              />
-              Blanco y negro real
-            </label>
-          </div>
-        )}
-
-        {/* Vista previa del papel térmico */}
-        <div className="p-4 overflow-y-auto flex-1 flex flex-col items-center">
-          <div className="w-[276px]">
-            <div className="thermal-edge-top" />
-            <div
-              id="thermal-print-area"
-              className="thermal-receipt-paper px-4 py-3 text-[11px] leading-[1.35]"
-            >
+  const receiptContent = (
+    <div className="thermal-receipt-paper px-4 py-3 text-[11px] leading-[1.35]">
               {mode === 'cocina' ? (
                 <>
                   <div className="text-center border-2 border-black py-1.5 mb-2">
@@ -392,29 +287,146 @@ export function TicketPrintModal({
                 </>
               )}
             </div>
-            <div className="thermal-edge-bottom" />
+  );
+
+  return (
+    <>
+      <div className="fixed inset-0 z-[60] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div className="bg-slate-200 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col">
+          {/* Header */}
+          <div className="shrink-0 bg-shalom-obsidian text-white px-5 py-3.5 flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-extrabold">
+                {mode === 'cocina' ? 'Comanda de cocina · 58 mm' : 'Ticket de cliente · 58 mm'}
+              </h3>
+              <p className="text-[11px] text-shalom-cyan">
+                {locationName} · Lista para impresora Bluetooth
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Aviso automático tras enviar pedido en 5ta Poniente */}
+          {autoHintKitchen && mode === 'cocina' && (
+            <div className="shrink-0 bg-shalom-lime-soft border-b border-shalom-lime/60 px-4 py-2 text-xs font-extrabold text-emerald-950 text-center">
+              Pedido enviado. Toca <strong>Imprimir comanda</strong> para entregarla en cocina.
+            </div>
+          )}
+
+          {/* Selector Comanda Cocina / Ticket Cliente (solo 5ta Poniente) */}
+          {allowKitchenMode && (
+            <div className="shrink-0 px-4 py-2 bg-shalom-surface border-b border-slate-200 grid grid-cols-2 gap-1.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setMode('cocina')}
+                className={`h-9 rounded-xl font-extrabold border transition ${
+                  mode === 'cocina'
+                    ? 'bg-shalom-obsidian text-white border-shalom-obsidian'
+                    : 'bg-white border-slate-300 text-slate-600'
+                }`}
+              >
+                Comanda Cocina
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('cliente')}
+                className={`h-9 rounded-xl font-extrabold border transition ${
+                  mode === 'cliente'
+                    ? 'bg-shalom-obsidian text-white border-shalom-obsidian'
+                    : 'bg-white border-slate-300 text-slate-600'
+                }`}
+              >
+                Ticket Cliente
+              </button>
+            </div>
+          )}
+
+          {/* Controles del Ticket Cliente */}
+          {mode === 'cliente' && (
+            <div className="shrink-0 px-4 py-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              {sameAccountOrders.length > 1 ? (
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setWholeAccount(false)}
+                    className={`px-2.5 py-1 rounded-lg font-bold border ${
+                      !wholeAccount
+                        ? 'bg-shalom-obsidian text-white border-shalom-obsidian'
+                        : 'border-slate-300 text-slate-600'
+                    }`}
+                  >
+                    Solo {formatFolio(order.folio)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWholeAccount(true)}
+                    className={`px-2.5 py-1 rounded-lg font-bold border ${
+                      wholeAccount
+                        ? 'bg-shalom-obsidian text-white border-shalom-obsidian'
+                        : 'border-slate-300 text-slate-600'
+                    }`}
+                  >
+                    Cuenta ({sameAccountOrders.length})
+                  </button>
+                </div>
+              ) : (
+                <span className="font-semibold text-slate-500">Ancho útil: 48 mm</span>
+              )}
+              <label className="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={thermalBw}
+                  onChange={(e) => setThermalBw(e.target.checked)}
+                  className="accent-shalom-obsidian"
+                />
+                Blanco y negro real
+              </label>
+            </div>
+          )}
+
+          {/* Vista previa del papel térmico */}
+          <div className="p-4 overflow-y-auto flex-1 flex flex-col items-center">
+            <div className="w-[276px]">
+              <div className="thermal-edge-top" />
+              {receiptContent}
+              <div className="thermal-edge-bottom" />
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div className="shrink-0 p-4 bg-white border-t border-slate-200 safe-pb flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-11 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold"
+            >
+              Cerrar
+            </button>
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="flex-1 h-11 rounded-xl bg-shalom-obsidian hover:bg-shalom-deep text-white text-sm font-extrabold flex items-center justify-center gap-2 active:scale-[0.98] transition"
+            >
+              <Printer className="w-4 h-4 text-shalom-cyan" />
+              <span>{mode === 'cocina' ? 'Imprimir comanda' : 'Imprimir ticket'}</span>
+            </button>
           </div>
         </div>
-
-        {/* Footer */}
-        <div className="shrink-0 p-4 bg-white border-t border-slate-200 safe-pb flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-11 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold"
-          >
-            Cerrar
-          </button>
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="flex-1 h-11 rounded-xl bg-shalom-obsidian hover:bg-shalom-deep text-white text-sm font-extrabold flex items-center justify-center gap-2 active:scale-[0.98] transition"
-          >
-            <Printer className="w-4 h-4 text-shalom-cyan" />
-            <span>{mode === 'cocina' ? 'Imprimir comanda' : 'Imprimir ticket'}</span>
-          </button>
-        </div>
       </div>
-    </div>
+
+      {/* Copia exclusiva para impresión: evita páginas/copias en blanco */}
+      {createPortal(
+        <div className="thermal-print-portal" aria-hidden="true">
+          {receiptContent}
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }

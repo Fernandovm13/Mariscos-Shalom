@@ -58,6 +58,10 @@
   mix-blend-mode: multiply;
 }
 
+.thermal-print-portal {
+  display: none;
+}
+
 @media print {
   @page {
     size: 58mm auto;
@@ -67,30 +71,36 @@
   html,
   body {
     width: 58mm !important;
+    height: auto !important;
+    min-height: 0 !important;
     background: #ffffff !important;
     margin: 0 !important;
     padding: 0 !important;
     overflow: visible !important;
   }
 
-  body * {
-    visibility: hidden !important;
+  #root {
+    display: none !important;
   }
 
-  #thermal-print-area,
-  #thermal-print-area * {
-    visibility: visible !important;
-  }
-
-  #thermal-print-area {
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
+  .thermal-print-portal {
+    display: block !important;
     width: 54mm !important;
     margin: 0 !important;
     padding: 2mm 2mm 4mm 2mm !important;
-    box-shadow: none !important;
     background: #ffffff !important;
     color: #000000 !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Courier New', monospace;
+    box-shadow: none !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .thermal-print-portal .thermal-receipt-paper {
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
   }
 }
