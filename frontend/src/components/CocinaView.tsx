@@ -6,6 +6,7 @@ import {
   setCookShiftRpc,
   updateOrderStatusRpc,
 } from '../lib/api';
+import { useBackHandler } from '../lib/backGuard';
 import { formatFolio, formatTime, serviceLabel } from '../lib/format';
 import { playAlert } from '../lib/sound';
 import { IngredientsModal } from './IngredientsModal';
@@ -40,6 +41,14 @@ export function CocinaView({
     activeLocation?.id || session.user.current_location_id || '',
   );
   const [msg, setMsg] = useState<string | null>(null);
+
+  useBackHandler(() => {
+    if (showIngredients) {
+      setShowIngredients(false);
+      return true;
+    }
+    return false;
+  }, true);
 
   const myActiveOrder = kitchenOrders.find(
     (o) => o.prep_status === 'en_preparacion' && o.assigned_cook_id === session.user.id,

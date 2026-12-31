@@ -17,6 +17,7 @@ import {
   setStaffShiftRpc,
   updateOrderStatusRpc,
 } from '../lib/api';
+import { useBackHandler } from '../lib/backGuard';
 import {
   formatCurrency,
   formatFolio,
@@ -87,6 +88,46 @@ export function BarraView({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const detailRef = useRef<HTMLElement | null>(null);
+
+  useBackHandler(() => {
+    if (changeModal) {
+      setChangeModal(null);
+      return true;
+    }
+    if (showPayModal) {
+      setShowPayModal(false);
+      return true;
+    }
+    if (printOrder) {
+      setPrintOrder(null);
+      return true;
+    }
+    if (showIngredients) {
+      setShowIngredients(false);
+      return true;
+    }
+    if (showMenuAdmin) {
+      setShowMenuAdmin(false);
+      return true;
+    }
+    if (showInventory) {
+      setShowInventory(false);
+      return true;
+    }
+    if (showCashCut) {
+      setShowCashCut(false);
+      return true;
+    }
+    if (moreMenuOpen) {
+      setMoreMenuOpen(false);
+      return true;
+    }
+    if (filter !== 'activas') {
+      setFilter('activas');
+      return true;
+    }
+    return false;
+  }, true);
 
   const activeOrders = useMemo(
     () =>

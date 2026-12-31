@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { createOrderRpc } from '../lib/api';
+import { useBackHandler } from '../lib/backGuard';
 import { formatCurrency, formatFolio, generateUuid, serviceLabel } from '../lib/format';
 import { playAlert } from '../lib/sound';
 import type {
@@ -66,6 +67,31 @@ export function NewOrderPanel({
   const [modalPresentations, setModalPresentations] = useState<Record<string, string>>({});
   const [modalNotes, setModalNotes] = useState('');
   const [modalError, setModalError] = useState<string | null>(null);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+
+  useBackHandler(() => {
+    if (confirmCancelOpen) {
+      setConfirmCancelOpen(false);
+      return true;
+    }
+    if (modalItem) {
+      setModalItem(null);
+      return true;
+    }
+    if (step > 1) {
+      setStep((prev) => (prev === 3 ? 2 : 1));
+      return true;
+    }
+    if (cart.length > 0) {
+      setConfirmCancelOpen(true);
+      return true;
+    }
+    if (onCancel) {
+      onCancel();
+      return true;
+    }
+    return false;
+  }, true);
 
   // UUID idempotente por pedido para evitar duplicados al reintentar o dar doble toque
   const requestIdRef = useRef<string>(generateUuid());
@@ -992,6 +1018,42 @@ export function NewOrderPanel({
                 className="flex-1 h-12 rounded-xl bg-shalom-obsidian hover:bg-shalom-deep text-white text-sm sm:text-base font-extrabold active:scale-[0.98] transition"
               >
                 Agregar · {formatCurrency(modalPriceTotal)}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmCancelOpen && (
+        <div className="fixed inset-0 z-[75] bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-5 space-y-4 text-center">
+            <h3 className="text-lg font-black text-shalom-obsidian">
+              ¿Cancelar este pedido?
+            </h3>
+            <p className="text-sm text-slate-600">
+              Tienes <strong>{cart.length}</strong>{' '}
+              {cart.length === 1 ? 'platillo agregado' : 'platillos agregados'}. Si sales ahora se
+              perderán.
+            </p>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmCancelOpen(false)}
+                className="h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold"
+              >
+                Seguir editando
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmCancelOpen(false);
+                  setCart([]);
+                  setStep(1);
+                  if (onCancel) onCancel();
+                }}
+                className="h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-extrabold"
+              >
+                Cancelar pedido
               </button>
             </div>
           </div>

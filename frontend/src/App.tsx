@@ -5,6 +5,7 @@ import { ConnectionBanner } from './components/ConnectionBanner';
 import { MeseroView } from './components/MeseroView';
 import { PinLogin } from './components/PinLogin';
 import { useRestaurantData } from './hooks/useRestaurantData';
+import { installBackGuard, useBackHandler } from './lib/backGuard';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import type { StaffSession } from './types/domain';
 
@@ -33,6 +34,25 @@ export function App() {
     return s?.user?.current_location_id || s?.user?.default_location_id || null;
   });
   const [isOnline, setIsOnline] = useState<boolean>(() => navigator.onLine);
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
+
+  useEffect(() => {
+    if (!session) {
+      setConfirmExitOpen(false);
+      return;
+    }
+    return installBackGuard();
+  }, [session]);
+
+  useBackHandler(() => {
+    if (!session) return false;
+    if (confirmExitOpen) {
+      setConfirmExitOpen(false);
+      return true;
+    }
+    setConfirmExitOpen(true);
+    return true;
+  }, Boolean(session));
 
   const {
     locations,
@@ -150,6 +170,39 @@ export function App() {
               onRefresh={refreshAll}
               onLogout={() => void handleLogout()}
             />
+          )}
+
+          {confirmExitOpen && (
+            <div className="fixed inset-0 z-[80] bg-black/60 flex items-center justify-center p-4">
+              <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm p-5 space-y-4 text-center">
+                <h2 className="text-lg font-black text-shalom-obsidian">
+                  ¿Deseas salir de la app?
+                </h2>
+                <p className="text-sm text-slate-600">
+                  Puedes seguir trabajando o cerrar tu sesión actual de{' '}
+                  <strong>{session.user.name}</strong>.
+                </p>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmExitOpen(false)}
+                    className="h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold"
+                  >
+                    Quedarse
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmExitOpen(false);
+                      void handleLogout();
+                    }}
+                    className="h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-extrabold"
+                  >
+                    Cerrar sesión
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
         </>
       )}

@@ -15,6 +15,7 @@ import {
   setStaffShiftRpc,
   updateOrderStatusRpc,
 } from '../lib/api';
+import { useBackHandler } from '../lib/backGuard';
 import {
   formatCurrency,
   formatFolio,
@@ -82,6 +83,34 @@ export function MeseroView({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [changeModal, setChangeModal] = useState<{ order: OrderFull; mode: 'edit' | 'cancel' } | null>(null);
+
+  useBackHandler(() => {
+    if (changeModal) {
+      setChangeModal(null);
+      return true;
+    }
+    if (payingOrder) {
+      setPayingOrder(null);
+      return true;
+    }
+    if (detailOrderId) {
+      setDetailOrderId(null);
+      return true;
+    }
+    if (printRequest) {
+      setPrintRequest(null);
+      return true;
+    }
+    if (showCashCut) {
+      setShowCashCut(false);
+      return true;
+    }
+    if (tab === 'pedidos') {
+      setTab('nuevo');
+      return true;
+    }
+    return false;
+  }, true);
 
   const activeOrders = useMemo(
     () =>

@@ -7,6 +7,7 @@ import {
   isWebBluetoothSupported,
   printEscPosTicket,
 } from '../lib/escpos';
+import { useBackHandler } from '../lib/backGuard';
 import {
   formatCurrency,
   formatFolio,
@@ -54,6 +55,11 @@ export function TicketPrintModal({
   const [btStatus, setBtStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [connectedName, setConnectedName] = useState<string | null>(() => getConnectedPrinterName());
   const btSupported = isWebBluetoothSupported();
+
+  useBackHandler(() => {
+    onClose();
+    return true;
+  }, true);
 
   const targetOrders =
     mode === 'cliente' && wholeAccount && sameAccountOrders.length > 1
