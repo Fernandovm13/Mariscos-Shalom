@@ -37,22 +37,26 @@ export function App() {
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
 
   useEffect(() => {
+    return installBackGuard();
+  }, []);
+
+  useEffect(() => {
     if (!session) {
       setConfirmExitOpen(false);
-      return;
     }
-    return installBackGuard();
   }, [session]);
 
   useBackHandler(() => {
-    if (!session) return false;
+    // En pantalla de Login: nunca sacar al navegador, simplemente quedarse en el Login
+    if (!session) return true;
+
     if (confirmExitOpen) {
       setConfirmExitOpen(false);
       return true;
     }
     setConfirmExitOpen(true);
     return true;
-  }, Boolean(session));
+  }, true);
 
   const {
     locations,

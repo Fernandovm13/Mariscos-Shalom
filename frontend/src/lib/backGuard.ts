@@ -10,20 +10,28 @@ interface HandlerEntry {
 const stack: HandlerEntry[] = [];
 let nextId = 1;
 let installed = false;
-let allowNextExit = false;
+let userInteracted = false;
 
-function handlePopState() {
-  if (allowNextExit) {
-    allowNextExit = false;
-    return;
-  }
-
-  // Re-empuja el estado centinela para impedir salir accidentalmente del sitio/PWA
+function pushSentinel(count = 1) {
   try {
-    window.history.pushState({ shalomGuard: true }, '', window.location.href);
+    for (let i = 0; i < count; i++) {
+      window.history.pushState({ shalomGuard: true, ts: Date.now(), i }, '', window.location.href);
+    }
   } catch {
     // ignorar si el navegador restringe pushState
   }
+}
+
+function handleUserGesture() {
+  if (userInteracted) return;
+  userInteracted = true;
+  // Chrome/Android respeta mucho más las entradas creadas tras una interacción real del usuario
+  pushSentinel(2);
+}
+
+function handlePopState() {
+  // Re-empuja inmediatamente para que ni un doble toque en "Atrás" saque al usuario
+  pushSentinel(2);
 
   // Ejecuta el manejador más reciente (LIFO) que consuma el evento
   for (let i = stack.length - 1; i >= 0; i--) {
@@ -37,18 +45,19 @@ export function installBackGuard(): () => void {
   if (installed) return () => {};
   installed = true;
 
-  try {
-    if (!window.history.state || !window.history.state.shalomGuard) {
-      window.history.pushState({ shalomGuard: true }, '', window.location.href);
-    }
-  } catch {
-    // ignorar
-  }
+  // Buffer inicial de 2 estados centinela
+  pushSentinel(2);
 
   window.addEventListener('popstate', handlePopState);
+  window.addEventListener('pointerdown', handleUserGesture, { passive: true, once: true });
+  window.addEventListener('keydown', handleUserGesture, { passive: true, once: true });
+
   return () => {
     window.removeEventListener('popstate', handlePopState);
+    window.removeEventListener('pointerdown', handleUserGesture);
+    window.removeEventListener('keydown', handleUserGesture);
     installed = false;
+    userInteracted = false;
   };
 }
 
