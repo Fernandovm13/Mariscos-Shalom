@@ -116,10 +116,11 @@ export function MeseroView({
     () =>
       orders.filter(
         (o) =>
+          o.created_by === session.user.id &&
           o.prep_status !== 'cancelado' &&
           !(o.prep_status === 'entregado' && o.payment_status === 'pagado'),
       ),
-    [orders],
+    [orders, session.user.id],
   );
 
   const filteredOrders = useMemo(() => {

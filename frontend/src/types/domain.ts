@@ -161,6 +161,7 @@ export interface OrderFull {
   change_summary: string | null;
   has_out_of_stock_alert: boolean;
   cancel_reason: string | null;
+  created_by?: string | null;
   created_at: string;
   accepted_at: string | null;
   ready_at: string | null;

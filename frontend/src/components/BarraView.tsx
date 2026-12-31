@@ -68,6 +68,7 @@ export function BarraView({
   onRefresh,
   onLogout,
 }: BarraViewProps) {
+  const [scope, setScope] = useState<'mine' | 'all'>('mine');
   const [filter, setFilter] = useState<'activas' | 'listas' | 'cobrar'>('activas');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -126,10 +127,14 @@ export function BarraView({
       setFilter('activas');
       return true;
     }
+    if (scope !== 'mine') {
+      setScope('mine');
+      return true;
+    }
     return false;
   }, true);
 
-  const activeOrders = useMemo(
+  const allActiveOrders = useMemo(
     () =>
       orders.filter(
         (o) =>
@@ -139,6 +144,13 @@ export function BarraView({
     [orders],
   );
 
+  const myActiveOrders = useMemo(
+    () => allActiveOrders.filter((o) => o.created_by === session.user.id),
+    [allActiveOrders, session.user.id],
+  );
+
+  const activeOrders = scope === 'mine' ? myActiveOrders : allActiveOrders;
+
   const filteredOrders = useMemo(() => {
     if (filter === 'listas') return activeOrders.filter((o) => o.prep_status === 'listo');
     if (filter === 'cobrar') return activeOrders.filter((o) => o.payment_status === 'pendiente');
@@ -146,7 +158,7 @@ export function BarraView({
   }, [activeOrders, filter]);
 
   const selectedOrder =
-    orders.find((o) => o.id === selectedOrderId) || filteredOrders[0] || activeOrders[0] || null;
+    filteredOrders.find((o) => o.id === selectedOrderId) || filteredOrders[0] || activeOrders[0] || null;
 
   const accountPendingOrders = useMemo(() => {
     if (!selectedOrder) return [];
@@ -431,7 +443,32 @@ export function BarraView({
       {/* Split-view limpio */}
       <div className="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0">
         {/* Columna izquierda: filtros + tarjetas compactas */}
-        <aside className="md:col-span-5 lg:col-span-4 border-b md:border-b-0 md:border-r border-slate-200 p-3 sm:p-4 space-y-3 bg-white/60 min-w-0">
+        <aside className="md:col-span-5 lg:col-span-4 border-b md:border-b-0 md:border-r border-slate-200 p-3 sm:p-4 space-y-2.5 bg-white/60 min-w-0">
+          <div className="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setScope('mine')}
+              className={`h-8 rounded-lg text-xs font-extrabold transition ${
+                scope === 'mine'
+                  ? 'bg-white text-shalom-obsidian shadow-sm'
+                  : 'text-slate-600 hover:text-shalom-obsidian'
+              }`}
+            >
+              Mis pedidos ({myActiveOrders.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setScope('all')}
+              className={`h-8 rounded-lg text-xs font-extrabold transition ${
+                scope === 'all'
+                  ? 'bg-white text-shalom-obsidian shadow-sm'
+                  : 'text-slate-600 hover:text-shalom-obsidian'
+              }`}
+            >
+              Todos ({allActiveOrders.length})
+            </button>
+          </div>
+
           <div className="grid grid-cols-3 gap-1.5">
             {(
               [
