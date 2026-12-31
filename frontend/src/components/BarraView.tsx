@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -69,7 +69,7 @@ export function BarraView({
   onLogout,
 }: BarraViewProps) {
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
-  const [filter, setFilter] = useState<'activas' | 'listas' | 'cobrar'>('activas');
+  const [filter, setFilter] = useState<'activas' | 'ventas' | 'listas' | 'cobrar'>('activas');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
@@ -89,6 +89,12 @@ export function BarraView({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const detailRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!feedback || feedback.type !== 'ok') return;
+    const timer = window.setTimeout(() => setFeedback(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
 
   useBackHandler(() => {
     if (changeModal) {
@@ -144,21 +150,36 @@ export function BarraView({
     [orders],
   );
 
+  const allSalesOrders = useMemo(
+    () => orders.filter((o) => o.prep_status !== 'cancelado'),
+    [orders],
+  );
+
   const myActiveOrders = useMemo(
     () => allActiveOrders.filter((o) => o.created_by === session.user.id),
     [allActiveOrders, session.user.id],
   );
 
+  const mySalesOrders = useMemo(
+    () => allSalesOrders.filter((o) => o.created_by === session.user.id),
+    [allSalesOrders, session.user.id],
+  );
+
   const activeOrders = scope === 'mine' ? myActiveOrders : allActiveOrders;
+  const salesOrders = scope === 'mine' ? mySalesOrders : allSalesOrders;
 
   const filteredOrders = useMemo(() => {
+    if (filter === 'ventas') return salesOrders;
     if (filter === 'listas') return activeOrders.filter((o) => o.prep_status === 'listo');
     if (filter === 'cobrar') return activeOrders.filter((o) => o.payment_status === 'pendiente');
     return activeOrders;
-  }, [activeOrders, filter]);
+  }, [activeOrders, salesOrders, filter]);
 
   const selectedOrder =
-    filteredOrders.find((o) => o.id === selectedOrderId) || filteredOrders[0] || activeOrders[0] || null;
+    filteredOrders.find((o) => o.id === selectedOrderId) ||
+    filteredOrders[0] ||
+    (filter === 'ventas' ? salesOrders[0] : activeOrders[0]) ||
+    null;
 
   const accountPendingOrders = useMemo(() => {
     if (!selectedOrder) return [];
@@ -469,10 +490,11 @@ export function BarraView({
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
             {(
               [
                 ['activas', `Activas (${activeOrders.length})`],
+                ['ventas', `Ventas (${salesOrders.length})`],
                 ['listas', 'Listas'],
                 ['cobrar', 'Por cobrar'],
               ] as const
@@ -481,7 +503,7 @@ export function BarraView({
                 key={k}
                 type="button"
                 onClick={() => setFilter(k)}
-                className={`h-9 rounded-xl text-xs font-bold border transition ${
+                className={`h-9 rounded-xl text-[11px] font-bold border transition px-1 truncate ${
                   filter === k
                     ? 'bg-shalom-obsidian text-white border-shalom-obsidian'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -539,11 +561,31 @@ export function BarraView({
           </div>
         </aside>
 
-        {/* Columna derecha: ticket limpio con menú ⋯ y botón Cobrar */}
+        {/* Columna derecha: aviso global + ticket limpio con menú ⋯ y botón Cobrar */}
         <section
           ref={detailRef}
-          className="md:col-span-7 lg:col-span-8 p-4 sm:p-6 min-w-0 scroll-mt-20 safe-pb-lg"
+          className="md:col-span-7 lg:col-span-8 p-4 sm:p-6 min-w-0 scroll-mt-20 safe-pb-lg space-y-3"
         >
+          {feedback && (
+            <div
+              className={`max-w-3xl rounded-2xl px-4 py-3 text-sm font-bold flex items-center justify-between gap-2 shadow-sm ${
+                feedback.type === 'ok'
+                  ? 'bg-shalom-lime-soft border border-shalom-lime text-emerald-950'
+                  : 'bg-red-50 border border-red-300 text-red-800'
+              }`}
+            >
+              <span>{feedback.text}</span>
+              <button
+                type="button"
+                onClick={() => setFeedback(null)}
+                className="p-1 rounded-lg hover:bg-black/10 shrink-0"
+                title="Cerrar aviso"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {selectedOrder ? (
             <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5 max-w-3xl">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -668,18 +710,6 @@ export function BarraView({
                   {formatCurrency(selectedOrder.total_amount)}
                 </span>
               </div>
-
-              {feedback && (
-                <div
-                  className={`rounded-2xl px-4 py-3 text-sm font-bold ${
-                    feedback.type === 'ok'
-                      ? 'bg-shalom-lime-soft border border-shalom-lime text-emerald-950'
-                      : 'bg-red-50 border border-red-300 text-red-800'
-                  }`}
-                >
-                  {feedback.text}
-                </div>
-              )}
 
               {/* Acciones principales */}
               <div className="flex flex-wrap gap-2.5">
