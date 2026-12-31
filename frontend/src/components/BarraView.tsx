@@ -535,7 +535,7 @@ export function BarraView({
                           <MoreHorizontal className="w-5 h-5" />
                         </button>
                         {moreMenuOpen && (
-                          <div className="absolute right-0 top-12 w-48 bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5 space-y-1 z-20">
+                          <div className="absolute left-0 sm:left-auto sm:right-0 top-12 w-48 bg-white border border-slate-200 rounded-2xl shadow-xl p-1.5 space-y-1 z-20">
                             {(selectedOrder.prep_status === 'en_cola' ||
                               selectedOrder.prep_status === 'en_preparacion') && (
                               <button
@@ -909,7 +909,7 @@ export function BarraView({
           allOrders={orders}
           locationName={activeLocation?.name || 'Matriz'}
           staffName={session.user.name}
-          allowKitchenMode={false}
+          allowKitchenMode={true}
           initialMode="cliente"
           onClose={() => setPrintOrder(null)}
         />

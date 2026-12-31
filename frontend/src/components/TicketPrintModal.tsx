@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Bluetooth, Printer, X } from 'lucide-react';
+import { Bluetooth, X } from 'lucide-react';
 import {
   disconnectBluetoothPrinter,
   getConnectedPrinterName,
@@ -77,10 +76,6 @@ export function TicketPrintModal({
   const allPaid = targetOrders.every((o) => o.payment_status === 'pagado');
   const mainPayment = order.payment || targetOrders.find((o) => o.payment)?.payment;
   const foliosText = targetOrders.map((o) => formatFolio(o.folio)).join(', ');
-
-  function handlePrint() {
-    window.print();
-  }
 
   async function handlePrintBluetooth() {
     setPrintingBt(true);
@@ -478,64 +473,36 @@ export function TicketPrintModal({
               </div>
             )}
 
+            {!btSupported && (
+              <div className="rounded-xl px-3 py-2 text-xs font-semibold text-center border bg-amber-50 border-amber-200 text-amber-800">
+                Este navegador no soporta impresión Bluetooth directa. Usa Chrome en Android o PC.
+              </div>
+            )}
+
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="h-11 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold"
+                className="h-11 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold"
               >
                 Cerrar
               </button>
 
-              {btSupported ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={printingBt}
-                    onClick={() => void handlePrintBluetooth()}
-                    className="flex-1 h-11 rounded-xl bg-shalom-obsidian hover:bg-shalom-deep disabled:opacity-60 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
-                  >
-                    <Bluetooth className="w-4 h-4 text-shalom-cyan shrink-0" />
-                    <span className="truncate">
-                      {printingBt
-                        ? 'Imprimiendo...'
-                        : mode === 'cocina'
-                          ? 'Imprimir directa'
-                          : 'Imprimir directa'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePrint}
-                    className="h-11 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1"
-                    title="Imprimir con el sistema o guardar PDF"
-                  >
-                    <Printer className="w-4 h-4" />
-                    <span className="hidden sm:inline">Sistema</span>
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handlePrint}
-                  className="flex-1 h-11 rounded-xl bg-shalom-obsidian hover:bg-shalom-deep text-white text-sm font-extrabold flex items-center justify-center gap-2 active:scale-[0.98] transition"
-                >
-                  <Printer className="w-4 h-4 text-shalom-cyan" />
-                  <span>{mode === 'cocina' ? 'Imprimir comanda' : 'Imprimir ticket'}</span>
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={printingBt || !btSupported}
+                onClick={() => void handlePrintBluetooth()}
+                className="flex-1 h-11 rounded-xl bg-shalom-obsidian hover:bg-shalom-deep disabled:opacity-50 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+              >
+                <Bluetooth className="w-4 h-4 text-shalom-cyan shrink-0" />
+                <span className="truncate">
+                  {printingBt ? 'Imprimiendo...' : 'Imprimir directa'}
+                </span>
+              </button>
             </div>
           </div>
         </div>
       </div>
-
-      {/* Copia exclusiva para impresión: evita páginas/copias en blanco */}
-      {createPortal(
-        <div className="thermal-print-portal" aria-hidden="true">
-          {receiptContent}
-        </div>,
-        document.body,
-      )}
     </>
   );
 }
