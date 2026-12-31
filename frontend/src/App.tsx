@@ -64,6 +64,8 @@ export function App() {
     orders,
     openAccounts,
     kitchenOrders,
+    cancelledAlerts,
+    dismissCancelledAlert,
     activeCooks,
     loading,
     error,
@@ -145,6 +147,8 @@ export function App() {
               activeLocation={activeLocation}
               catalog={catalog}
               kitchenOrders={kitchenOrders}
+              cancelledAlerts={cancelledAlerts}
+              onDismissCancelledAlert={dismissCancelledAlert}
               activeCooks={activeCooks}
               onShiftChanged={handleShiftChanged}
               onRefresh={refreshAll}

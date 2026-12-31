@@ -17,6 +17,13 @@ import type {
   StaffSession,
 } from '../types/domain';
 
+export interface CancelledKitchenAlert {
+  id: string;
+  folio: number;
+  customer_name: string;
+  cancel_reason: string | null;
+}
+
 export function useRestaurantData(
   session: StaffSession | null,
   activeLocationId?: string | null,
@@ -26,14 +33,21 @@ export function useRestaurantData(
   const [orders, setOrders] = useState<OrderFull[]>([]);
   const [openAccounts, setOpenAccounts] = useState<OpenAccount[]>([]);
   const [kitchenOrders, setKitchenOrders] = useState<KitchenOrder[]>([]);
+  const [cancelledAlerts, setCancelledAlerts] = useState<CancelledKitchenAlert[]>([]);
   const [activeCooks, setActiveCooks] = useState<number>(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const prevReadyIds = useRef<Set<string>>(new Set());
   const prevKitchenIds = useRef<Set<string>>(new Set());
+  const prevKitchenOrdersRef = useRef<KitchenOrder[]>([]);
+  const prevChangeKeys = useRef<Set<string>>(new Set());
   const prevOutOfStockIds = useRef<Set<string>>(new Set());
   const initializedAlerts = useRef(false);
+
+  const dismissCancelledAlert = useCallback((orderId: string) => {
+    setCancelledAlerts((prev) => prev.filter((a) => a.id !== orderId));
+  }, []);
 
   const refreshAll = useCallback(async () => {
     if (!session || !supabase) return;
@@ -58,15 +72,60 @@ export function useRestaurantData(
         setKitchenOrders(kOrders);
         setActiveCooks(cooks);
 
+        const currentChangeKeys = new Set(
+          kOrders
+            .filter((o) => o.change_pending)
+            .map((o) => `${o.id}:${o.change_summary || ''}`),
+        );
+
         if (initializedAlerts.current) {
+          const currentIds = new Set(kOrders.map((o) => o.id));
+          const vanishedIds = prevKitchenOrdersRef.current
+            .filter(
+              (o) =>
+                (o.prep_status === 'en_cola' || o.prep_status === 'en_preparacion') &&
+                !currentIds.has(o.id),
+            )
+            .map((o) => o.id);
+
+          let newlyCancelled = false;
+          if (vanishedIds.length > 0 && supabase) {
+            const { data: vanishedRows } = await supabase
+              .from('orders')
+              .select('id, folio, customer_name, prep_status, cancel_reason')
+              .in('id', vanishedIds)
+              .eq('prep_status', 'cancelado');
+
+            if (vanishedRows && vanishedRows.length > 0) {
+              newlyCancelled = true;
+              setCancelledAlerts((prev) => {
+                const existingIds = new Set(prev.map((a) => a.id));
+                const next = [...prev];
+                for (const row of vanishedRows as CancelledKitchenAlert[]) {
+                  if (!existingIds.has(row.id)) {
+                    next.push({
+                      id: row.id,
+                      folio: row.folio,
+                      customer_name: row.customer_name,
+                      cancel_reason: row.cancel_reason || null,
+                    });
+                  }
+                }
+                return next;
+              });
+            }
+          }
+
           const newQueued = kOrders.some(
             (o) => o.prep_status === 'en_cola' && !prevKitchenIds.current.has(o.id),
           );
-          const hasChange = kOrders.some((o) => o.change_pending);
-          if (newQueued) playAlert('new_order');
-          else if (hasChange) playAlert('warning');
+          const hasNewChange = [...currentChangeKeys].some((k) => !prevChangeKeys.current.has(k));
+          if (newlyCancelled || hasNewChange) playAlert('warning');
+          else if (newQueued) playAlert('new_order');
         }
         prevKitchenIds.current = new Set(kOrders.map((o) => o.id));
+        prevKitchenOrdersRef.current = kOrders;
+        prevChangeKeys.current = currentChangeKeys;
         initializedAlerts.current = true;
       } else {
         const [locs, cat, ordData, cooks] = await Promise.all([
@@ -135,7 +194,23 @@ export function useRestaurantData(
       })
       .subscribe();
 
+    // Respaldo de refresco cada 5 s si la pestaña está visible (evita cambios perdidos por WS en móviles)
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshAll();
+      }
+    }, 5000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshAll();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
+      window.clearInterval(pollTimer);
+      document.removeEventListener('visibilitychange', onVisibility);
       void supabase?.removeChannel(channel);
     };
   }, [session, activeLocationId, refreshAll]);
@@ -146,6 +221,8 @@ export function useRestaurantData(
     orders,
     openAccounts,
     kitchenOrders,
+    cancelledAlerts,
+    dismissCancelledAlert,
     activeCooks,
     loading,
     error,

@@ -10,6 +10,7 @@ import { useBackHandler } from '../lib/backGuard';
 import { formatFolio, formatTime, serviceLabel } from '../lib/format';
 import { playAlert } from '../lib/sound';
 import { IngredientsModal } from './IngredientsModal';
+import type { CancelledKitchenAlert } from '../hooks/useRestaurantData';
 import type { CatalogBundle, KitchenOrder, LocationInfo, StaffSession } from '../types/domain';
 
 interface CocinaViewProps {
@@ -18,6 +19,8 @@ interface CocinaViewProps {
   activeLocation: LocationInfo | null;
   catalog: CatalogBundle | null;
   kitchenOrders: KitchenOrder[];
+  cancelledAlerts?: CancelledKitchenAlert[];
+  onDismissCancelledAlert?: (orderId: string) => void;
   activeCooks: number;
   onShiftChanged: (onShift: boolean, locationId?: string) => void;
   onRefresh: () => Promise<void>;
@@ -30,6 +33,8 @@ export function CocinaView({
   activeLocation,
   catalog,
   kitchenOrders,
+  cancelledAlerts = [],
+  onDismissCancelledAlert,
   activeCooks,
   onShiftChanged,
   onRefresh,
@@ -307,6 +312,37 @@ export function CocinaView({
       </header>
 
       <main className="flex-1 p-3 sm:p-5 lg:p-6 w-full flex flex-col gap-4 safe-pb-lg">
+        {cancelledAlerts.length > 0 && (
+          <div className="space-y-2">
+            {cancelledAlerts.map((alert) => (
+              <div
+                key={alert.id}
+                className="rounded-2xl bg-red-600 text-white px-4 py-3.5 shadow-lg flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <AlertTriangle className="w-6 h-6 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="text-sm sm:text-base font-black uppercase">
+                      Comanda cancelada: {formatFolio(alert.folio)} · {alert.customer_name}
+                    </p>
+                    <p className="text-xs sm:text-sm text-red-100 font-semibold">
+                      Ya no preparar.
+                      {alert.cancel_reason ? ` Motivo: ${alert.cancel_reason}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onDismissCancelledAlert?.(alert.id)}
+                  className="h-9 px-4 rounded-xl bg-white text-red-700 text-xs font-black shrink-0 hover:bg-red-50"
+                >
+                  Entendido
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         {msg && (
           <div className="rounded-2xl bg-red-50 border border-red-300 text-red-800 px-4 py-2.5 text-sm font-bold">
             {msg}
@@ -458,15 +494,25 @@ export function CocinaView({
                   {remainingQueue.map((o) => (
                     <div
                       key={o.id}
-                      className="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm font-bold text-shalom-obsidian shadow-sm"
+                      className={`bg-white rounded-2xl border px-4 py-3 space-y-1.5 text-sm font-bold text-shalom-obsidian shadow-sm ${
+                        o.change_pending ? 'border-2 border-shalom-orange bg-orange-50/40' : 'border-slate-200'
+                      }`}
                     >
-                      <span className="min-w-0 break-words">
-                        {formatFolio(o.folio)} · {serviceLabel(o.service_type, o.table_number)} ·{' '}
-                        {o.customer_name}
-                      </span>
-                      <span className="text-slate-500 text-xs shrink-0">
-                        {formatTime(o.created_at)}
-                      </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="min-w-0 break-words">
+                          {formatFolio(o.folio)} · {serviceLabel(o.service_type, o.table_number)} ·{' '}
+                          {o.customer_name}
+                        </span>
+                        <span className="text-slate-500 text-xs shrink-0">
+                          {formatTime(o.created_at)}
+                        </span>
+                      </div>
+                      {o.change_pending && (
+                        <div className="rounded-xl bg-orange-100 border border-shalom-orange px-2.5 py-1.5 text-xs font-extrabold text-orange-950 flex items-start gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5 text-shalom-orange shrink-0 mt-0.5" />
+                          <span>CAMBIO: {o.change_summary}</span>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
