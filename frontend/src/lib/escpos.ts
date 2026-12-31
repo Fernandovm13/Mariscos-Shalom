@@ -479,14 +479,6 @@ export async function printEscPosTicket(opts: PrintTicketOptions): Promise<void>
         .line(twoCols('CAMBIO:', formatCurrency(mainPayment.change_given || 0)))
         .bold(false);
     }
-    b.line(
-      twoCols(
-        'ESTADO:',
-        mainPayment.method === 'transferencia' ? 'PAGADO (VERIFICADO)' : 'PAGADO',
-      ),
-    );
-  } else {
-    b.bold(true).line(twoCols('ESTADO:', 'PENDIENTE DE PAGO')).bold(false);
   }
 
   b.divider('-')
