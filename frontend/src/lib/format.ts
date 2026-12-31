@@ -45,7 +45,10 @@ export function roleLabel(role: string): string {
 
 export function serviceLabel(serviceType: 'comer_aqui' | 'para_llevar', tableNumber: string | null): string {
   if (serviceType === 'para_llevar') return 'Para llevar';
-  return tableNumber ? `Mesa ${tableNumber}` : 'Comer aquí';
+  const raw = (tableNumber || '').trim();
+  if (!raw) return 'Para comer aquí';
+  const normalized = /^mesa\b/i.test(raw) ? raw.replace(/^mesa\b/i, 'Mesa') : `Mesa ${raw}`;
+  return `Para comer aquí ${normalized}`;
 }
 
 export function prepStatusLabel(status: string): string {

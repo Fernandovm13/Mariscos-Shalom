@@ -279,42 +279,27 @@ export function TicketPrintModal({
                     <span>{formatCurrency(totalAmount)}</span>
                   </div>
 
-                  <div className="text-[10.5px] space-y-0.5 pt-1">
-                    {allPaid && mainPayment ? (
-                      <>
-                        <div className="flex justify-between">
-                          <span>MÉTODO:</span>
-                          <strong>{paymentMethodLabel(mainPayment.method).toUpperCase()}</strong>
-                        </div>
-                        {mainPayment.method === 'efectivo' &&
-                          mainPayment.cash_received !== null && (
-                            <>
-                              <div className="flex justify-between">
-                                <span>RECIBE:</span>
-                                <span>{formatCurrency(mainPayment.cash_received)}</span>
-                              </div>
-                              <div className="flex justify-between font-bold">
-                                <span>CAMBIO:</span>
-                                <span>{formatCurrency(mainPayment.change_given || 0)}</span>
-                              </div>
-                            </>
-                          )}
-                        <div className="flex justify-between">
-                          <span>ESTADO:</span>
-                          <strong>
-                            {mainPayment.method === 'transferencia'
-                              ? 'PAGADO (VERIFICADO)'
-                              : 'PAGADO'}
-                          </strong>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="flex justify-between font-bold">
-                        <span>ESTADO:</span>
-                        <span>PENDIENTE DE PAGO</span>
+                  {allPaid && mainPayment && (
+                    <div className="text-[10.5px] space-y-0.5 pt-1">
+                      <div className="flex justify-between">
+                        <span>MÉTODO:</span>
+                        <strong>{paymentMethodLabel(mainPayment.method).toUpperCase()}</strong>
                       </div>
-                    )}
-                  </div>
+                      {mainPayment.method === 'efectivo' &&
+                        mainPayment.cash_received !== null && (
+                          <>
+                            <div className="flex justify-between">
+                              <span>RECIBE:</span>
+                              <span>{formatCurrency(mainPayment.cash_received)}</span>
+                            </div>
+                            <div className="flex justify-between font-bold">
+                              <span>CAMBIO:</span>
+                              <span>{formatCurrency(mainPayment.change_given || 0)}</span>
+                            </div>
+                          </>
+                        )}
+                    </div>
+                  )}
 
                   <div className="border-t border-dashed border-neutral-800 my-2" />
 
