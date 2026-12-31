@@ -35,6 +35,8 @@ interface BtDevice {
   id: string;
   name?: string;
   gatt?: BtGattServer;
+  addEventListener?(type: string, listener: () => void): void;
+  removeEventListener?(type: string, listener: () => void): void;
 }
 
 interface BtNavigator extends Navigator {
@@ -44,6 +46,7 @@ interface BtNavigator extends Navigator {
       filters?: Array<{ namePrefix?: string; services?: string[] }>;
       optionalServices?: string[];
     }): Promise<BtDevice>;
+    getDevices?(): Promise<BtDevice[]>;
   };
 }
 
@@ -61,29 +64,83 @@ const KNOWN_PRINTER_SERVICES = [
 ];
 
 const LINE_WIDTH = 32; // Estándar para papel térmico 58 mm (48 mm / 384 dots)
+const SAVED_PRINTER_KEY = 'shalom_bt_printer_v1';
 
 let cachedDevice: BtDevice | null = null;
 let cachedChar: BtCharacteristic | null = null;
+let manualDisconnect = false;
+let reconnectingPromise: Promise<BtCharacteristic | null> | null = null;
+
+function savePrinterMeta(device: BtDevice): void {
+  try {
+    localStorage.setItem(
+      SAVED_PRINTER_KEY,
+      JSON.stringify({ id: device.id, name: device.name || 'Impresora Bluetooth' }),
+    );
+  } catch {
+    // ignorar
+  }
+}
+
+function loadPrinterMeta(): { id: string; name: string } | null {
+  try {
+    const raw = localStorage.getItem(SAVED_PRINTER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { id?: string; name?: string } | null;
+    if (!parsed?.id) return null;
+    return { id: parsed.id, name: parsed.name || 'Impresora Bluetooth' };
+  } catch {
+    return null;
+  }
+}
+
+function clearPrinterMeta(): void {
+  try {
+    localStorage.removeItem(SAVED_PRINTER_KEY);
+  } catch {
+    // ignorar
+  }
+}
+
+function handleDisconnected(): void {
+  cachedChar = null;
+  if (manualDisconnect || !cachedDevice) return;
+  // Intentar reconexión silenciosa en segundo plano para que no se pierda el vínculo
+  window.setTimeout(() => {
+    if (manualDisconnect || !cachedDevice || cachedDevice.gatt?.connected) return;
+    void reconnectDevice(cachedDevice, 2).catch(() => {
+      // Si falla en reposo, volverá a intentar automáticamente al imprimir
+    });
+  }, 800);
+}
+
+function attachDeviceListeners(device: BtDevice): void {
+  if (!device.addEventListener || !device.removeEventListener) return;
+  device.removeEventListener('gattserverdisconnected', handleDisconnected);
+  device.addEventListener('gattserverdisconnected', handleDisconnected);
+}
 
 export function isWebBluetoothSupported(): boolean {
   return typeof navigator !== 'undefined' && Boolean((navigator as BtNavigator).bluetooth);
 }
 
 export function getConnectedPrinterName(): string | null {
-  if (cachedDevice?.gatt?.connected && cachedChar) {
-    return cachedDevice.name || 'Impresora Bluetooth';
-  }
-  return null;
+  if (cachedDevice?.name) return cachedDevice.name;
+  const saved = loadPrinterMeta();
+  return saved?.name || null;
 }
 
 export function disconnectBluetoothPrinter(): void {
+  manualDisconnect = true;
   try {
+    cachedDevice?.removeEventListener?.('gattserverdisconnected', handleDisconnected);
     cachedDevice?.gatt?.disconnect();
   } catch {
     // ignorar
   }
   cachedDevice = null;
   cachedChar = null;
+  clearPrinterMeta();
 }
 
 async function resolveWriteCharacteristic(server: BtGattServer): Promise<BtCharacteristic> {
@@ -104,6 +161,66 @@ async function resolveWriteCharacteristic(server: BtGattServer): Promise<BtChara
   );
 }
 
+async function reconnectDevice(device: BtDevice, retries = 3): Promise<BtCharacteristic> {
+  if (!device.gatt) {
+    throw new Error('El dispositivo seleccionado no soporta Bluetooth BLE (GATT).');
+  }
+
+  let lastErr: unknown = null;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const server = device.gatt.connected ? device.gatt : await device.gatt.connect();
+      const writeChar = await resolveWriteCharacteristic(server);
+      cachedDevice = device;
+      cachedChar = writeChar;
+      attachDeviceListeners(device);
+      savePrinterMeta(device);
+      return writeChar;
+    } catch (err) {
+      lastErr = err;
+      cachedChar = null;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 400 * attempt));
+      }
+    }
+  }
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error('No se pudo reconectar con la impresora.');
+}
+
+async function tryRestoreSavedPrinter(): Promise<BtCharacteristic | null> {
+  if (cachedDevice?.gatt?.connected && cachedChar) return cachedChar;
+  if (reconnectingPromise) return reconnectingPromise;
+
+  reconnectingPromise = (async () => {
+    try {
+      if (cachedDevice?.gatt) {
+        return await reconnectDevice(cachedDevice, 3);
+      }
+
+      const bt = (navigator as BtNavigator).bluetooth;
+      const saved = loadPrinterMeta();
+      if (bt?.getDevices && saved) {
+        const devices = await bt.getDevices();
+        const match =
+          devices.find((d) => d.id === saved.id) ||
+          devices.find((d) => saved.name && d.name === saved.name);
+        if (match?.gatt) {
+          return await reconnectDevice(match, 3);
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      reconnectingPromise = null;
+    }
+  })();
+
+  return reconnectingPromise;
+}
+
 export async function connectBluetoothPrinter(): Promise<string> {
   const bt = (navigator as BtNavigator).bluetooth;
   if (!bt) {
@@ -112,37 +229,25 @@ export async function connectBluetoothPrinter(): Promise<string> {
     );
   }
 
+  manualDisconnect = false;
   const device = await bt.requestDevice({
     acceptAllDevices: true,
     optionalServices: KNOWN_PRINTER_SERVICES,
   });
 
-  if (!device.gatt) {
-    throw new Error('El dispositivo seleccionado no soporta Bluetooth BLE (GATT).');
-  }
-
-  const server = await device.gatt.connect();
-  const writeChar = await resolveWriteCharacteristic(server);
-
-  cachedDevice = device;
-  cachedChar = writeChar;
+  await reconnectDevice(device, 3);
   return device.name || 'Impresora Bluetooth';
 }
 
 async function ensureCharacteristic(): Promise<BtCharacteristic> {
+  manualDisconnect = false;
   if (cachedDevice?.gatt?.connected && cachedChar) {
     return cachedChar;
   }
-  if (cachedDevice?.gatt) {
-    try {
-      const server = await cachedDevice.gatt.connect();
-      const writeChar = await resolveWriteCharacteristic(server);
-      cachedChar = writeChar;
-      return writeChar;
-    } catch {
-      // pedir reconexión manual
-    }
-  }
+
+  const restored = await tryRestoreSavedPrinter();
+  if (restored) return restored;
+
   await connectBluetoothPrinter();
   if (!cachedChar) {
     throw new Error('No se pudo establecer la conexión con la impresora.');
@@ -150,8 +255,10 @@ async function ensureCharacteristic(): Promise<BtCharacteristic> {
   return cachedChar;
 }
 
-async function sendRawBytes(bytes: Uint8Array): Promise<void> {
-  const ch = await ensureCharacteristic();
+async function writeBytesToCharacteristic(
+  ch: BtCharacteristic,
+  bytes: Uint8Array,
+): Promise<void> {
   const chunkSize = 100; // Seguro para MTU BLE en Android
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
     const slice = bytes.slice(offset, Math.min(offset + chunkSize, bytes.length));
@@ -161,6 +268,18 @@ async function sendRawBytes(bytes: Uint8Array): Promise<void> {
       await ch.writeValue(slice);
     }
     await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+async function sendRawBytes(bytes: Uint8Array): Promise<void> {
+  const ch = await ensureCharacteristic();
+  try {
+    await writeBytesToCharacteristic(ch, bytes);
+  } catch {
+    // Si se cayó el enlace justo al empezar a escribir, reconecta 1 vez y reintenta
+    cachedChar = null;
+    const retryCh = await ensureCharacteristic();
+    await writeBytesToCharacteristic(retryCh, bytes);
   }
 }
 
