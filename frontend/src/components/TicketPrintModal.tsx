@@ -1,6 +1,12 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X } from 'lucide-react';
+import { Bluetooth, Printer, X } from 'lucide-react';
+import {
+  disconnectBluetoothPrinter,
+  getConnectedPrinterName,
+  isWebBluetoothSupported,
+  printEscPosTicket,
+} from '../lib/escpos';
 import {
   formatCurrency,
   formatFolio,
@@ -44,6 +50,10 @@ export function TicketPrintModal({
   );
   const [wholeAccount, setWholeAccount] = useState(sameAccountOrders.length > 1);
   const [thermalBw, setThermalBw] = useState(true);
+  const [printingBt, setPrintingBt] = useState(false);
+  const [btStatus, setBtStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [connectedName, setConnectedName] = useState<string | null>(() => getConnectedPrinterName());
+  const btSupported = isWebBluetoothSupported();
 
   const targetOrders =
     mode === 'cliente' && wholeAccount && sameAccountOrders.length > 1
@@ -64,6 +74,36 @@ export function TicketPrintModal({
 
   function handlePrint() {
     window.print();
+  }
+
+  async function handlePrintBluetooth() {
+    setPrintingBt(true);
+    setBtStatus(null);
+    try {
+      await printEscPosTicket({
+        mode,
+        order,
+        targetOrders,
+        locationName,
+        staffName,
+        includeLogo: thermalBw,
+      });
+      setConnectedName(getConnectedPrinterName());
+      setBtStatus({
+        type: 'ok',
+        text: mode === 'cocina' ? 'Comanda enviada a la impresora.' : 'Ticket enviado a la impresora.',
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'No se pudo imprimir por Bluetooth.';
+      // Cancelación manual del selector de dispositivos
+      if (msg.toLowerCase().includes('cancelled') || msg.toLowerCase().includes('canceled')) {
+        setBtStatus(null);
+      } else {
+        setBtStatus({ type: 'err', text: msg });
+      }
+    } finally {
+      setPrintingBt(false);
+    }
   }
 
   const receiptContent = (
@@ -400,22 +440,85 @@ export function TicketPrintModal({
           </div>
 
           {/* Footer */}
-          <div className="shrink-0 p-4 bg-white border-t border-slate-200 safe-pb flex gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-11 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold"
-            >
-              Cerrar
-            </button>
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="flex-1 h-11 rounded-xl bg-shalom-obsidian hover:bg-shalom-deep text-white text-sm font-extrabold flex items-center justify-center gap-2 active:scale-[0.98] transition"
-            >
-              <Printer className="w-4 h-4 text-shalom-cyan" />
-              <span>{mode === 'cocina' ? 'Imprimir comanda' : 'Imprimir ticket'}</span>
-            </button>
+          <div className="shrink-0 p-4 bg-white border-t border-slate-200 safe-pb space-y-2">
+            {btStatus && (
+              <div
+                className={`rounded-xl px-3 py-2 text-xs font-bold text-center border ${
+                  btStatus.type === 'ok'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-red-50 border-red-200 text-red-700'
+                }`}
+              >
+                {btStatus.text}
+              </div>
+            )}
+
+            {connectedName && btSupported && (
+              <div className="flex items-center justify-between text-[11px] text-slate-600 px-1">
+                <span>
+                  Bluetooth: <strong className="text-shalom-obsidian">{connectedName}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    disconnectBluetoothPrinter();
+                    setConnectedName(null);
+                    setBtStatus(null);
+                  }}
+                  className="font-bold text-slate-500 underline"
+                >
+                  Cambiar
+                </button>
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="h-11 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold"
+              >
+                Cerrar
+              </button>
+
+              {btSupported ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={printingBt}
+                    onClick={() => void handlePrintBluetooth()}
+                    className="flex-1 h-11 rounded-xl bg-shalom-obsidian hover:bg-shalom-deep disabled:opacity-60 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+                  >
+                    <Bluetooth className="w-4 h-4 text-shalom-cyan shrink-0" />
+                    <span className="truncate">
+                      {printingBt
+                        ? 'Imprimiendo...'
+                        : mode === 'cocina'
+                          ? 'Imprimir directa'
+                          : 'Imprimir directa'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrint}
+                    className="h-11 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-center gap-1"
+                    title="Imprimir con el sistema o guardar PDF"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span className="hidden sm:inline">Sistema</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  className="flex-1 h-11 rounded-xl bg-shalom-obsidian hover:bg-shalom-deep text-white text-sm font-extrabold flex items-center justify-center gap-2 active:scale-[0.98] transition"
+                >
+                  <Printer className="w-4 h-4 text-shalom-cyan" />
+                  <span>{mode === 'cocina' ? 'Imprimir comanda' : 'Imprimir ticket'}</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
